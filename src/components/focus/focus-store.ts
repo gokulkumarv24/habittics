@@ -18,6 +18,8 @@ interface FocusState {
   sessionId: string | null;
   habitId: string | null;
   planItemId: string | null;
+  taskId: string | null;
+  completeTaskOnFinish: boolean;
   label: string | null;
   /** sessionId already reported to the server — prevents double logging. */
   loggedSessionId: string | null;
@@ -28,6 +30,8 @@ interface FocusState {
     mode?: FocusMode;
     habitId?: string | null;
     planItemId?: string | null;
+    taskId?: string | null;
+    completeTaskOnFinish?: boolean;
     label?: string | null;
   }) => void;
   pause: () => void;
@@ -48,11 +52,13 @@ export const useFocusStore = create<FocusState>()(
       sessionId: null,
       habitId: null,
       planItemId: null,
+      taskId: null,
+      completeTaskOnFinish: false,
       label: null,
       loggedSessionId: null,
       completedFocusCount: 0,
 
-      start: ({ minutes, mode = "focus", habitId = null, planItemId = null, label = null }) => {
+      start: ({ minutes, mode = "focus", habitId = null, planItemId = null, taskId = null, completeTaskOnFinish = false, label = null }) => {
         const durationSec = Math.round(minutes * 60);
         set({
           status: "running",
@@ -63,6 +69,8 @@ export const useFocusStore = create<FocusState>()(
           sessionId: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
           habitId,
           planItemId,
+          taskId,
+          completeTaskOnFinish,
           label,
         });
       },

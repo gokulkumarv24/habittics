@@ -86,7 +86,7 @@ function ReviewInner() {
               { icon: Sprout, label: "Completion", value: `${data.completionRate}%`, sub: `${data.completed}/${data.scheduled}` },
               { icon: Timer, label: "Focus", value: `${Math.round((data.focusMinutes / 60) * 10) / 10}h`, sub: `${data.focusMinutes} min` },
               { icon: Smile, label: "Avg mood", value: data.averageMood ? MOODS[Math.round(data.averageMood) - 1].emoji : "—", sub: data.averageMood ? `${data.averageMood}/5` : "no check-ins" },
-              { icon: Target, label: "Goals done", value: String(data.goalsCompleted), sub: "this week" },
+              { icon: Target, label: "Shipped", value: String(data.tasksCompleted), sub: `tasks · ${data.goalsCompleted} goal${data.goalsCompleted === 1 ? "" : "s"}` },
             ].map((s, i) => (
               <Card key={s.label} className="animate-scale-in" style={{ animationDelay: `${i * 60}ms` }}>
                 <CardContent className="p-4">

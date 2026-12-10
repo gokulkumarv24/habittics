@@ -4,6 +4,7 @@ import { useSession, signOut } from "next-auth/react";
 import { Moon, Sun, LogOut, User, Menu, Search } from "lucide-react";
 import { clearPersistedCache } from "@/lib/trpc";
 import { openCommandPalette } from "@/components/layout/command-palette";
+import { QuickAdd } from "@/components/tasks/quick-add";
 import { useTheme } from "next-themes";
 import { Button } from "@/components/ui/button";
 import { NotificationsBell } from "@/components/layout/notifications-bell";
@@ -25,7 +26,10 @@ export function Header({ onMenuClick }: { onMenuClick?: () => void }) {
         <Menu className="w-4.5 h-4.5" />
       </Button>
 
-      {/* Desktop spacer */}
+      {/* Desktop: always-available natural-language quick add */}
+      <div className="hidden lg:flex flex-1 max-w-xl relative">
+        <QuickAdd size="sm" floatingPreview placeholder="Add a task — “Prep slides fri !high #work”" />
+      </div>
       <div className="hidden lg:block flex-1" />
 
       {/* Right actions */}

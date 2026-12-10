@@ -1,5 +1,7 @@
 "use client";
 
+import { goalProgress } from "@/lib/goal-progress";
+
 import { trpc } from "@/lib/trpc";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -60,13 +62,7 @@ export default function GoalsPage() {
                 </div>
                 <div className="grid gap-3">
                   {typeGoals.map((goal) => {
-                    const progress = goal.targetValue
-                      ? calculateProgress(goal.currentValue, goal.targetValue)
-                      : goal.actions.length > 0
-                        ? Math.round(
-                            (goal.actions.filter((a) => a.completed).length / goal.actions.length) * 100
-                          )
-                        : 0;
+                    const progress = goalProgress(goal);
 
                     return (
                       <Link key={goal.id} href={`/goals/${goal.id}`}>

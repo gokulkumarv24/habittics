@@ -100,6 +100,8 @@ export function FocusTicker() {
         todayKey: key,
         habitId: s.habitId ?? undefined,
         planItemId: s.planItemId ?? undefined,
+        taskId: s.taskId ?? undefined,
+        completeTask: s.completeTaskOnFinish,
         label: s.label ?? undefined,
       })
       .then(() => {
@@ -107,6 +109,7 @@ export function FocusTicker() {
         void utils.focus.invalidate();
         void utils.habit.invalidate();
         void utils.garden.invalidate();
+        void utils.task.invalidate();
       })
       .catch(() => toast.error("Couldn't log the session — check your connection"));
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -116,7 +119,7 @@ export function FocusTicker() {
   if (!active || pathname === "/focus") return null;
 
   return (
-    <div className="fixed z-40 right-4 bottom-24 lg:bottom-6 animate-scale-in">
+    <div className="fixed z-40 left-4 lg:left-auto lg:right-6 bottom-[calc(env(safe-area-inset-bottom)+6.5rem)] lg:bottom-6 animate-scale-in">
       <div className="flex items-center gap-2 pl-3 pr-1.5 py-1.5 rounded-full glass-heavy border border-border/60 shadow-float">
         <Link href="/focus" className="flex items-center gap-2" aria-label="Open focus timer">
           <Timer className={state.mode === "focus" ? "w-4 h-4 text-sky-500" : "w-4 h-4 text-emerald-500"} />

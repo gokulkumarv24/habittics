@@ -126,11 +126,21 @@ export async function GET(req: Request) {
 
     // 2. Daily nudge at the user's general reminder time, if anything is left
     const dailyTime = user.settings?.reminderTime;
-    if (dailyTime && remaining.length > 0 && isDue(dailyTime, nowHHmm)) {
+    const tasksDue =
+      dailyTime && isDue(dailyTime, nowHHmm)
+        ? await db.task.count({
+            where: { userId: user.id, status: { not: "DONE" }, dueDate: { lte: dateKeyToUtcDate(todayKey) } },
+          })
+        : 0;
+    if (dailyTime && (remaining.length > 0 || tasksDue > 0) && isDue(dailyTime, nowHHmm)) {
       if (await claim(`daily:${user.id}:${todayKey}`)) {
+        const parts = [
+          remaining.length ? `${remaining.length} habit${remaining.length === 1 ? "" : "s"} to water` : null,
+          tasksDue ? `${tasksDue} task${tasksDue === 1 ? "" : "s"} due` : null,
+        ].filter(Boolean);
         sent += await sendPushToUser(db, user.id, {
-          title: "Your garden is thirsty",
-          body: `${remaining.length} habit${remaining.length === 1 ? "" : "s"} left today: ${remaining.slice(0, 3).map((h) => h.title).join(", ")}${remaining.length > 3 ? "…" : ""}`,
+          title: remaining.length ? "Your garden is thirsty" : "Tasks are waiting",
+          body: `${parts.join(" · ")}${remaining.length ? ` — ${remaining.slice(0, 3).map((h) => h.title).join(", ")}${remaining.length > 3 ? "…" : ""}` : ""}`,
           url: "/dashboard",
           tag: "daily",
           badgeCount: remaining.length,

@@ -21,6 +21,7 @@ export const goalRouter = createTRPCRouter({
           category: true,
           linkedHabit: { select: { id: true, title: true, icon: true, color: true } },
           actions: { orderBy: { order: "asc" } },
+          tasks: { select: { id: true, status: true, points: true } },
           childGoals: {
             include: { actions: true },
           },
@@ -38,6 +39,10 @@ export const goalRouter = createTRPCRouter({
           category: true,
           linkedHabit: { select: { id: true, title: true, icon: true, color: true } },
           actions: { orderBy: { order: "asc" } },
+          tasks: {
+            orderBy: [{ status: "asc" }, { priority: "desc" }, { order: "asc" }],
+            include: { goal: { select: { id: true, title: true, color: true } } },
+          },
           parentGoal: true,
           childGoals: {
             include: {

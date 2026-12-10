@@ -86,6 +86,8 @@ export function useHabitActions() {
       const todayKey = localDateKey();
       const previous = opts.previous ?? statusOf(habit);
       const previousValue = habit.logs[0]?.value;
+      // Stop in-flight refetches from overwriting the optimistic state with stale data.
+      await queryClient.cancelQueries({ queryKey: listKey });
       patchCache(habit.id, status, opts.value);
       haptic(status === "done" ? "success" : status === "slipped" ? "warning" : "tap");
 

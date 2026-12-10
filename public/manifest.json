@@ -23,7 +23,7 @@
   ],
   "shortcuts": [
     { "name": "Log a habit", "short_name": "Log", "url": "/dashboard?source=shortcut", "icons": [{ "src": "/icons/shortcut-log.png", "sizes": "96x96", "type": "image/png" }] },
-    { "name": "Today's plan", "short_name": "Plan", "url": "/planner?source=shortcut", "icons": [{ "src": "/icons/shortcut-plan.png", "sizes": "96x96", "type": "image/png" }] },
+    { "name": "Tasks board", "short_name": "Tasks", "url": "/tasks?source=shortcut", "icons": [{ "src": "/icons/shortcut-plan.png", "sizes": "96x96", "type": "image/png" }] },
     { "name": "Start focus timer", "short_name": "Focus", "url": "/focus?source=shortcut", "icons": [{ "src": "/icons/shortcut-focus.png", "sizes": "96x96", "type": "image/png" }] },
     { "name": "Mood check-in", "short_name": "Mood", "url": "/journal?source=shortcut", "icons": [{ "src": "/icons/shortcut-mood.png", "sizes": "96x96", "type": "image/png" }] }
   ],

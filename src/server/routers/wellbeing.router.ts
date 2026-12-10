@@ -140,7 +140,7 @@ export const reviewRouter = createTRPCRouter({
         lte: dateKeyToUtcDate(endKey),
       };
 
-      const [habits, checkIns, focus, review, goalsDone] = await Promise.all([
+      const [habits, checkIns, focus, review, goalsDone, tasksCompleted] = await Promise.all([
         ctx.db.habit.findMany({
           where: { userId, isArchived: false },
           include: { logs: { where: { date: range } }, streak: true },
@@ -152,6 +152,9 @@ export const reviewRouter = createTRPCRouter({
         }),
         ctx.db.goal.count({
           where: { userId, status: "COMPLETED", updatedAt: { gte: range.gte, lte: new Date(`${endKey}T23:59:59Z`) } },
+        }),
+        ctx.db.task.count({
+          where: { userId, status: "DONE", completedAt: { gte: range.gte, lte: new Date(`${endKey}T23:59:59Z`) } },
         }),
       ]);
 
@@ -190,6 +193,7 @@ export const reviewRouter = createTRPCRouter({
         averageMood: moods.length ? Math.round((moods.reduce((a, b) => a + b, 0) / moods.length) * 10) / 10 : null,
         focusMinutes: focus._sum.minutes ?? 0,
         goalsCompleted: goalsDone,
+        tasksCompleted,
         quitHabits: habits
           .filter((h) => h.kind === "QUIT")
           .map((h) => ({ id: h.id, title: h.title, slips: h.logs.filter((l) => l.slipped).length })),
@@ -244,8 +248,10 @@ export const focusRouter = createTRPCRouter({
         todayKey: dateKeySchema,
         habitId: z.string().optional(),
         planItemId: z.string().optional(),
+        taskId: z.string().optional(),
         label: z.string().max(100).optional(),
         completePlanItem: z.boolean().default(false),
+        completeTask: z.boolean().default(false),
       })
     )
     .mutation(async ({ ctx, input }) => {
@@ -257,9 +263,20 @@ export const focusRouter = createTRPCRouter({
           date: dateKeyToUtcDate(input.dateKey),
           habitId: input.habitId,
           planItemId: input.planItemId,
+          taskId: input.taskId,
           label: input.label,
         },
       });
+
+      if (input.taskId) {
+        await ctx.db.task.updateMany({
+          where: { id: input.taskId, userId },
+          data: {
+            spentMinutes: { increment: input.minutes },
+            ...(input.completeTask ? { status: "DONE", completedAt: new Date() } : { status: "DOING" }),
+          },
+        });
+      }
 
       let habitResult = null;
       if (input.habitId) {

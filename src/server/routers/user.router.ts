@@ -44,7 +44,7 @@ export const userRouter = createTRPCRouter({
   /** Full account data export — habits, logs, goals, plans, categories, settings. */
   exportData: protectedProcedure.query(async ({ ctx }) => {
     const userId = ctx.session.user.id!;
-    const [profile, habits, goals, dayPlans, categories, settings, checkIns, weeklyReviews, focusSessions] = await Promise.all([
+    const [profile, habits, goals, dayPlans, categories, settings, checkIns, weeklyReviews, focusSessions, tasks] = await Promise.all([
       ctx.db.user.findUnique({
         where: { id: userId },
         select: { name: true, email: true, createdAt: true },
@@ -69,6 +69,7 @@ export const userRouter = createTRPCRouter({
       ctx.db.dailyCheckIn.findMany({ where: { userId }, orderBy: { date: "asc" } }),
       ctx.db.weeklyReview.findMany({ where: { userId }, orderBy: { weekStart: "asc" } }),
       ctx.db.focusSession.findMany({ where: { userId }, orderBy: { createdAt: "asc" } }),
+      ctx.db.task.findMany({ where: { userId }, orderBy: { createdAt: "asc" } }),
     ]);
 
     return {
@@ -82,6 +83,7 @@ export const userRouter = createTRPCRouter({
       checkIns,
       weeklyReviews,
       focusSessions,
+      tasks,
     };
   }),
 

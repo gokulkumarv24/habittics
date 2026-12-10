@@ -1,6 +1,12 @@
 "use client";
 
+import { goalProgress } from "@/lib/goal-progress";
+
 import { useDeferredDelete } from "@/hooks/use-deferred-delete";
+import { QuickAdd } from "@/components/tasks/quick-add";
+import { TaskRow } from "@/components/tasks/task-row";
+import { TaskEditor } from "@/components/tasks/task-editor";
+import type { TaskItem } from "@/hooks/use-task-actions";
 
 import { useParams } from "next/navigation";
 import { trpc } from "@/lib/trpc";
@@ -19,6 +25,7 @@ export default function GoalDetailPage() {
   const utils = trpc.useUtils();
   const { data: goal, isLoading } = trpc.goal.getById.useQuery({ id: params.id as string });
   const [newAction, setNewAction] = useState("");
+  const [editingTask, setEditingTask] = useState<TaskItem | null>(null);
 
   const toggleAction = trpc.goal.toggleAction.useMutation({
     onSuccess: () => utils.goal.getById.invalidate({ id: params.id as string }),
@@ -49,11 +56,7 @@ export default function GoalDetailPage() {
     return <div className="text-center py-12 text-muted-foreground">Goal not found</div>;
   }
 
-  const progress = goal.targetValue
-    ? calculateProgress(goal.currentValue, goal.targetValue)
-    : goal.actions.length > 0
-      ? Math.round((goal.actions.filter((a) => a.completed).length / goal.actions.length) * 100)
-      : 0;
+  const progress = goalProgress(goal);
 
   return (
     <div className="max-w-3xl mx-auto space-y-6 animate-fade-in">
@@ -101,6 +104,29 @@ export default function GoalDetailPage() {
           )}
         </CardContent>
       </Card>
+
+      {/* Linked tasks */}
+      <Card>
+        <CardHeader className="flex flex-row items-center justify-between">
+          <CardTitle className="text-lg">Tasks</CardTitle>
+          <span className="text-xs text-muted-foreground font-mono">
+            {goal.tasks.filter((t) => t.status === "DONE").length}/{goal.tasks.length} done
+            {goal.tasks.some((t) => t.points) ? ` · ${goal.tasks.filter((t) => t.status !== "DONE").reduce((a, t) => a + (t.points ?? 0), 0)} pts left` : ""}
+          </span>
+        </CardHeader>
+        <CardContent className="space-y-2">
+          <QuickAdd size="sm" defaults={{ goalId: goal.id }} placeholder="Break this goal into a task… (e.g. “Outline chapter 1 fri ~2”)" />
+          <div className="-mx-2">
+            {(goal.tasks as TaskItem[]).map((t) => (
+              <TaskRow key={t.id} task={t} onOpen={setEditingTask} />
+            ))}
+          </div>
+          {goal.tasks.length === 0 && (
+            <p className="text-xs text-muted-foreground">Tasks linked here count toward this goal&apos;s progress and show on your board and sprint.</p>
+          )}
+        </CardContent>
+      </Card>
+      <TaskEditor task={editingTask} onClose={() => setEditingTask(null)} />
 
       {/* Actions */}
       <Card>

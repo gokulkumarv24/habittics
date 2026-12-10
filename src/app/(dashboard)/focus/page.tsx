@@ -28,6 +28,9 @@ function FocusInner() {
   const { data: habits } = trpc.habit.getAll.useQuery({ dateKey: todayKey });
   const { data: plan } = trpc.dayPlan.getByDate.useQuery({ date: todayKey });
   const { data: today } = trpc.focus.today.useQuery({ dateKey: todayKey });
+  const { data: tasks } = trpc.task.list.useQuery();
+  const [completeTask, setCompleteTask] = useState(false);
+  const openTasks = (tasks ?? []).filter((t) => t.status !== "DONE");
   const utils = trpc.useUtils();
   const logEarly = trpc.focus.complete.useMutation();
 
@@ -36,6 +39,13 @@ function FocusInner() {
     [habits]
   );
   const openItems = plan?.items.filter((i) => !i.completed) ?? [];
+
+  // Preselect from ?task=<id>
+  useEffect(() => {
+    const taskId = params.get("task");
+    if (taskId && timer.status === "idle") setTarget(`task:${taskId}`);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [params]);
 
   // Preselect from ?habit=<id>
   useEffect(() => {
@@ -68,6 +78,7 @@ function FocusInner() {
   const targetLabel = () => {
     if (target.startsWith("habit:")) return habits?.find((h) => `habit:${h.id}` === target)?.title ?? null;
     if (target.startsWith("plan:")) return plan?.items.find((i) => `plan:${i.id}` === target)?.title ?? null;
+    if (target.startsWith("task:")) return tasks?.find((t) => `task:${t.id}` === target)?.title ?? null;
     return null;
   };
 
@@ -81,6 +92,8 @@ function FocusInner() {
       mode,
       habitId: mode === "focus" && target.startsWith("habit:") ? target.slice(6) : null,
       planItemId: mode === "focus" && target.startsWith("plan:") ? target.slice(5) : null,
+      taskId: mode === "focus" && target.startsWith("task:") ? target.slice(5) : null,
+      completeTaskOnFinish: completeTask,
       label: mode === "focus" ? targetLabel() ?? "Focus" : "Break",
     });
   };
@@ -97,9 +110,11 @@ function FocusInner() {
         todayKey,
         habitId: s.habitId ?? undefined,
         planItemId: s.planItemId ?? undefined,
+        taskId: s.taskId ?? undefined,
         label: s.label ?? undefined,
       });
       void utils.focus.invalidate();
+      void utils.task.invalidate();
       void utils.habit.invalidate();
       void utils.garden.invalidate();
       toast.success(`Logged ${mins} focused minute${mins === 1 ? "" : "s"}`);
@@ -256,6 +271,16 @@ function FocusInner() {
                         ))}
                       </optgroup>
                     )}
+                    {openTasks.length > 0 && (
+                      <optgroup label="Tasks">
+                        {openTasks.slice(0, 40).map((t) => (
+                          <option key={t.id} value={`task:${t.id}`}>
+                            {t.title}
+                            {t.spentMinutes ? ` (${t.spentMinutes}m so far)` : ""}
+                          </option>
+                        ))}
+                      </optgroup>
+                    )}
                     {openItems.length > 0 && (
                       <optgroup label="Today's plan">
                         {openItems.map((i) => (
@@ -267,6 +292,12 @@ function FocusInner() {
                       </optgroup>
                     )}
                   </select>
+                  {target.startsWith("task:") && (
+                    <label className="flex items-center gap-2 mt-2 text-xs text-muted-foreground">
+                      <input type="checkbox" checked={completeTask} onChange={(e) => setCompleteTask(e.target.checked)} />
+                      Mark the task done when the session ends
+                    </label>
+                  )}
                   {target.startsWith("plan:") && (
                     <label className="flex items-center gap-2 mt-2 text-xs text-muted-foreground">
                       <input type="checkbox" checked={markPlanDone} onChange={(e) => setMarkPlanDone(e.target.checked)} />

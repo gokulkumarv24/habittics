@@ -1,5 +1,7 @@
 "use client";
 
+import { goalProgress } from "@/lib/goal-progress";
+
 import { trpc } from "@/lib/trpc";
 import { Card, CardContent } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
@@ -17,11 +19,7 @@ export default function YearlyGoalsPage() {
       ) : goals && goals.length > 0 ? (
         <div className="grid gap-3">
           {goals.map((goal) => {
-            const progress = goal.targetValue
-              ? calculateProgress(goal.currentValue, goal.targetValue)
-              : goal.actions.length > 0
-                ? Math.round((goal.actions.filter((a) => a.completed).length / goal.actions.length) * 100)
-                : 0;
+            const progress = goalProgress(goal);
             return (
               <Link key={goal.id} href={`/goals/${goal.id}`}>
                 <Card className="hover:shadow-md transition-shadow">

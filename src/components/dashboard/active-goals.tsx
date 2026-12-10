@@ -1,5 +1,7 @@
 "use client";
 
+import { goalProgress } from "@/lib/goal-progress";
+
 import { trpc } from "@/lib/trpc";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
@@ -36,13 +38,7 @@ export function ActiveGoals() {
       <CardContent className="space-y-4">
         {goals && goals.length > 0 ? (
           goals.slice(0, 4).map((goal) => {
-            const progress = goal.targetValue
-              ? calculateProgress(goal.currentValue, goal.targetValue)
-              : Math.round(
-                  (goal.actions.filter((a) => a.completed).length /
-                    Math.max(goal.actions.length, 1)) *
-                    100
-                );
+            const progress = goalProgress(goal);
             return (
               <Link
                 key={goal.id}

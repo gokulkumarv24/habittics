@@ -6,6 +6,7 @@
 
 export const XP_RULES = {
   completion: 10,
+  task: 5,
   checkIn: 5,
   review: 25,
   focusMinutesPerXp: 5, // 1 XP per 5 focused minutes
@@ -14,6 +15,7 @@ export const XP_RULES = {
 
 export interface XpInputs {
   completions: number;
+  tasksDone?: number;
   checkIns: number;
   reviews: number;
   focusMinutes: number;
@@ -23,6 +25,7 @@ export interface XpInputs {
 export function computeXp(i: XpInputs): number {
   return (
     i.completions * XP_RULES.completion +
+    (i.tasksDone ?? 0) * XP_RULES.task +
     i.checkIns * XP_RULES.checkIn +
     i.reviews * XP_RULES.review +
     Math.floor(i.focusMinutes / XP_RULES.focusMinutesPerXp) +

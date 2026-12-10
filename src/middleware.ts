@@ -8,7 +8,7 @@ export async function middleware(req: NextRequest) {
   // Protected routes
   const protectedRoutes = [
     "/dashboard", "/habits", "/goals", "/analytics", "/settings", "/planner",
-    "/focus", "/journal", "/greenhouse", "/review", "/partners", "/invite",
+    "/focus", "/tasks", "/journal", "/greenhouse", "/review", "/partners", "/invite",
   ];
   const isProtected = protectedRoutes.some((route) => pathname.startsWith(route));
   const authRoutes = ["/login", "/register"];

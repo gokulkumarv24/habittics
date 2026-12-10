@@ -6,13 +6,14 @@ import { useTheme } from "next-themes";
 import { Command } from "cmdk";
 import {
   BarChart3, BookHeart, CalendarDays, Droplet, Flower2, Keyboard, LayoutDashboard, Moon, NotebookPen,
-  Plus, Search, Settings, Sprout, Target, Timer, Users, Coffee,
+  Plus, Search, Settings, Sprout, Target, Timer, Users, Coffee, CheckSquare, Columns3, Grid2x2, Rocket,
 } from "lucide-react";
 import { trpc } from "@/lib/trpc";
 import { localDateKey } from "@/lib/dates";
 import { isScheduledOnKey, type Frequency } from "@/lib/streak";
 import { useHabitActions, statusOf } from "@/hooks/use-habit-actions";
 import { useFocusStore } from "@/components/focus/focus-store";
+import { openQuickAdd } from "@/components/tasks/quick-add";
 
 export const OPEN_PALETTE_EVENT = "habitflow:open-palette";
 export const openCommandPalette = () => window.dispatchEvent(new Event(OPEN_PALETTE_EVENT));
@@ -20,6 +21,7 @@ export const openCommandPalette = () => window.dispatchEvent(new Event(OPEN_PALE
 const PAGES = [
   { name: "Garden", href: "/dashboard", icon: LayoutDashboard, keys: "g d" },
   { name: "Habits", href: "/habits", icon: Sprout, keys: "g h" },
+  { name: "Tasks", href: "/tasks", icon: CheckSquare, keys: "g t" },
   { name: "Planner", href: "/planner", icon: CalendarDays, keys: "g p" },
   { name: "Goals", href: "/goals", icon: Target, keys: "g o" },
   { name: "Focus timer", href: "/focus", icon: Timer, keys: "g f" },
@@ -157,6 +159,18 @@ export function CommandPalette() {
           )}
 
           <Command.Group heading="Actions" className="text-[11px] text-muted-foreground px-1 [&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:py-1.5">
+            <Command.Item value="new task add todo quick" onSelect={() => { setOpen(false); openQuickAdd(); }} className={item}>
+              <CheckSquare className="w-4 h-4" /> Add a task <Kbd>Q</Kbd>
+            </Command.Item>
+            <Command.Item value="task board kanban" onSelect={() => go("/tasks?view=board")} className={item}>
+              <Columns3 className="w-4 h-4" /> Open task board
+            </Command.Item>
+            <Command.Item value="eisenhower matrix urgent important" onSelect={() => go("/tasks?view=matrix")} className={item}>
+              <Grid2x2 className="w-4 h-4" /> Prioritise with the Eisenhower matrix
+            </Command.Item>
+            <Command.Item value="sprint burndown week agile" onSelect={() => go("/tasks?view=sprint")} className={item}>
+              <Rocket className="w-4 h-4" /> This week&apos;s sprint
+            </Command.Item>
             <Command.Item value="new habit plant" onSelect={() => go("/habits/new")} className={item}>
               <Plus className="w-4 h-4" /> Plant a new habit <Kbd>N</Kbd>
             </Command.Item>
@@ -210,6 +224,8 @@ export function CommandPalette() {
                 ["Command palette", "Ctrl K"],
                 ["Search", "/"],
                 ["New habit", "N"],
+                ["Quick add task", "Q"],
+                ["Collapse sidebar", "["],
                 ["This help", "?"],
                 ["Water focused habit", "Enter"],
                 ["Rest focused habit", "S"],

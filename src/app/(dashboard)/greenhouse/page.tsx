@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { Flower2, Lock, Sparkles, Droplet, BookHeart, Timer, NotebookPen, Award } from "lucide-react";
+import { Flower2, Lock, Sparkles, Droplet, BookHeart, Timer, NotebookPen, Award, CheckSquare } from "lucide-react";
 import { trpc } from "@/lib/trpc";
 import { localDateKey } from "@/lib/dates";
 import { SPECIES, XP_RULES, getSpecies } from "@/lib/garden";
@@ -26,6 +26,7 @@ export default function GreenhousePage() {
   const b = garden.breakdown;
   const sources = [
     { icon: Droplet, label: "Habits watered", value: b.completions, xp: b.completions * XP_RULES.completion },
+    { icon: CheckSquare, label: "Tasks completed", value: b.tasksDone, xp: b.tasksDone * XP_RULES.task },
     { icon: Award, label: "Streak milestones", value: b.milestones, xp: b.milestones * XP_RULES.milestone },
     { icon: Timer, label: "Focus minutes", value: b.focusMinutes, xp: Math.floor(b.focusMinutes / XP_RULES.focusMinutesPerXp) },
     { icon: BookHeart, label: "Mood check-ins", value: b.checkIns, xp: b.checkIns * XP_RULES.checkIn },

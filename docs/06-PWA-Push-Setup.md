@@ -1,19 +1,26 @@
-# HabitFlow v3 — Setup: database, push reminders, deployment
+# HabitFlow v3/v4 — Setup: database, push reminders, deployment
 
 Everything here is free for ~100 users.
 
 ## 1. Apply the database changes (required)
 
-v3 adds tables (check-ins, weekly reviews, focus sessions, push subscriptions,
-partnerships, sent-reminder keys) and columns (habit kind / species / stacking,
-log skipped / slipped). All changes are **additive** — nothing is dropped.
+v3 + v4 add tables (tasks, check-ins, weekly reviews, focus sessions, push
+subscriptions, partnerships, sent-reminder keys) and columns (habit kind /
+species / stacking, log skipped / slipped). All changes are **additive** —
+nothing is dropped.
+
+**Easiest — Neon web console (no network/port issues):**
+open your project → **SQL Editor** → paste
+[`prisma/manual/2026-12-11-v3-v4-upgrade.sql`](../prisma/manual/2026-12-11-v3-v4-upgrade.sql)
+→ **Run**. Run it once.
+
+**Or from a network that reaches Postgres on port 5432:**
 
 ```bash
 npx prisma db push        # aborts on its own if anything would lose data
 ```
 
-If you are moving to Supabase, run this against the new database instead
-(see the step-by-step in the chat / README).
+If you are moving to Supabase, run either against the new database instead.
 
 ## 2. Web Push keys
 

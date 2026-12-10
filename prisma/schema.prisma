@@ -37,6 +37,12 @@ enum HabitKind {
   TIMER // spend N minutes — logged via the focus timer
 }
 
+enum TaskStatus {
+  TODO
+  DOING
+  DONE
+}
+
 enum NotificationType {
   REMINDER
   STREAK_MILESTONE
@@ -65,6 +71,7 @@ model User {
   dayPlans      DayPlan[]
   settings      UserSettings?
   checkIns      DailyCheckIn[]
+  tasks         Task[]
   reviews       WeeklyReview[]
   focusSessions FocusSession[]
   pushSubscriptions PushSubscription[]
@@ -227,6 +234,7 @@ model Goal {
   childGoals  Goal[]       @relation("GoalHierarchy")
   linkedHabit Habit?       @relation("HabitGoals", fields: [linkedHabitId], references: [id], onDelete: SetNull)
   actions     GoalAction[]
+  tasks       Task[]
 
   @@index([userId, type, status])
   @@index([userId, parentGoalId])
@@ -364,6 +372,7 @@ model FocusSession {
   userId     String
   habitId    String?
   planItemId String?
+  taskId     String?
   label      String?
   minutes    Int
   date       DateTime @db.Date
@@ -416,4 +425,35 @@ model Partnership {
   @@index([inviterId])
   @@index([inviteeId])
   @@map("partnerships")
+}
+
+// ============== TASKS (agile layer) ==============
+
+model Task {
+  id           String     @id @default(cuid())
+  userId       String
+  goalId       String?
+  title        String
+  notes        String?
+  status       TaskStatus @default(TODO)
+  priority     Int        @default(0) // 0 none, 1 low, 2 medium, 3 high
+  urgent       Boolean    @default(false) // Eisenhower axes
+  important    Boolean    @default(false)
+  dueDate      DateTime?  @db.Date
+  topDate      DateTime?  @db.Date // starred as one of the day's "Top 3"
+  points       Int?       // effort estimate (story points)
+  spentMinutes Int        @default(0) // from focus sessions
+  tags         String[]   @default([])
+  order        Float      @default(0)
+  completedAt  DateTime?
+  createdAt    DateTime   @default(now())
+  updatedAt    DateTime   @updatedAt
+
+  user User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  goal Goal? @relation(fields: [goalId], references: [id], onDelete: SetNull)
+
+  @@index([userId, status])
+  @@index([userId, dueDate])
+  @@index([goalId])
+  @@map("tasks")
 }
