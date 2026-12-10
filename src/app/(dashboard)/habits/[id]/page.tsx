@@ -5,11 +5,17 @@ import { trpc } from "@/lib/trpc";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
-import { ArrowLeft, Sprout, Calendar, Target } from "lucide-react";
-import Link from "next/link";
+import { ArrowLeft, Sprout, Calendar, Target, Pencil, Link2, Timer, ShieldCheck, Play } from "lucide-react";
+import { Link } from "next-view-transitions";
 import { cn } from "@/lib/utils";
-import { addDaysToKey, dateKeyToUtcDate, localDateKey, utcDateToKey } from "@/lib/dates";
+import { addDaysToKey, localDateKey, utcDateToKey } from "@/lib/dates";
 import { isScheduledOnKey, type Frequency } from "@/lib/streak";
+import { Plant, getGrowthLabel } from "@/components/garden/plant";
+import { ShareStreakButton } from "@/components/garden/share-card";
+import { getSpecies } from "@/lib/garden";
+import { Skeleton } from "@/components/ui/skeleton";
+
+type DayState = "off" | "done" | "skipped" | "slipped" | "missed" | "clean" | "future";
 
 export default function HabitDetailPage() {
   const params = useParams();
@@ -18,8 +24,11 @@ export default function HabitDetailPage() {
   if (isLoading) {
     return (
       <div className="max-w-3xl mx-auto space-y-6">
-        <div className="h-8 w-48 bg-muted rounded animate-pulse" />
-        <div className="h-64 bg-muted rounded-lg animate-pulse" />
+        <Skeleton className="h-10 w-64" />
+        <div className="grid grid-cols-3 gap-4">
+          {[0, 1, 2].map((i) => <Skeleton key={i} className="h-28 rounded-xl" />)}
+        </div>
+        <Skeleton className="h-64 rounded-xl" />
       </div>
     );
   }
@@ -28,104 +37,184 @@ export default function HabitDetailPage() {
     return <div className="text-center py-12 text-muted-foreground">Habit not found</div>;
   }
 
+  const isQuit = habit.kind === "QUIT";
+  const isTimer = habit.kind === "TIMER";
   const todayKey = localDateKey();
+  const startKey = utcDateToKey(new Date(habit.startDate));
+  const logsByKey = new Map(habit.logs.map((l) => [utcDateToKey(new Date(l.date)), l]));
+
   const last30Days = Array.from({ length: 30 }, (_, i) => {
     const dateStr = addDaysToKey(todayKey, -(29 - i));
-    // Stored dates are UTC midnight of the calendar date — compare via UTC key
-    const log = habit.logs.find((l) => utcDateToKey(new Date(l.date)) === dateStr);
-    const scheduled = isScheduledOnKey(
-      habit.frequency as Frequency,
-      habit.customDays as number[],
-      dateStr
-    );
-    return { date: dateKeyToUtcDate(dateStr), dateStr, completed: log?.completed ?? false, scheduled };
+    const log = logsByKey.get(dateStr);
+    const scheduled = isScheduledOnKey(habit.frequency as Frequency, habit.customDays as number[], dateStr);
+    let state: DayState;
+    if (dateStr < startKey) state = "off";
+    else if (isQuit) state = log?.slipped ? "slipped" : "clean";
+    else if (log?.completed) state = "done";
+    else if (log?.skipped) state = "skipped";
+    else if (!scheduled) state = "off";
+    else state = dateStr === todayKey ? "future" : "missed";
+    return { dateStr, state, value: log?.value ?? 0 };
   });
 
-  const scheduledDays = last30Days.filter((d) => d.scheduled).length;
-  const completedDays = last30Days.filter((d) => d.completed && d.scheduled).length;
-  const completionRate = scheduledDays > 0 ? Math.round((completedDays / scheduledDays) * 100) : 0;
+  const counted = last30Days.filter((d) => ["done", "missed"].includes(d.state));
+  const completedDays = counted.filter((d) => d.state === "done").length;
+  const completionRate = counted.length > 0 ? Math.round((completedDays / counted.length) * 100) : 0;
+  const slips30 = last30Days.filter((d) => d.state === "slipped").length;
+  const minutes30 = last30Days.reduce((a, d) => a + (isTimer ? d.value : 0), 0);
+  const streak = habit.streak?.currentStreak ?? 0;
+  const species = getSpecies(habit.plantSpecies);
+
+  const stateCls: Record<DayState, string> = {
+    off: "bg-muted/30 text-muted-foreground/40",
+    done: "bg-emerald-500 text-white",
+    clean: "bg-emerald-500/80 text-white",
+    skipped: "bg-amber-400/80 text-white",
+    slipped: "bg-rose-500 text-white",
+    missed: "bg-muted text-muted-foreground",
+    future: "border border-dashed border-primary/40 text-muted-foreground",
+  };
 
   return (
     <div className="max-w-3xl mx-auto space-y-6 animate-fade-in">
-      {/* Header */}
-      <div className="flex items-center gap-3">
+      <div className="flex items-start gap-3">
         <Link href="/habits">
-          <Button variant="ghost" size="icon">
+          <Button variant="ghost" size="icon" aria-label="Back to habits">
             <ArrowLeft className="w-5 h-5" />
           </Button>
         </Link>
-        <div className="flex-1">
-          <h1 className="text-2xl font-bold tracking-tight">{habit.title}</h1>
-          {habit.description && <p className="text-muted-foreground">{habit.description}</p>}
+        <div className="w-16 h-20 -mt-2 shrink-0">
+          <Plant streak={streak} species={habit.plantSpecies} transitionName={`plant-${habit.id}`} />
         </div>
-        <div
-          className="w-4 h-4 rounded-full"
-          style={{ backgroundColor: habit.color }}
-        />
+        <div className="flex-1 min-w-0">
+          <h1 className="text-2xl font-bold tracking-tight truncate" style={{ viewTransitionName: `habit-title-${habit.id}` }}>
+            {habit.title}
+          </h1>
+          {habit.description && <p className="text-muted-foreground text-sm">{habit.description}</p>}
+          <div className="flex flex-wrap gap-1.5 mt-2">
+            <span className="text-[11px] px-2 py-0.5 rounded-full bg-muted text-muted-foreground">
+              {species.name} · {getGrowthLabel(streak)}
+            </span>
+            {habit.kind !== "BUILD" && (
+              <span className="text-[11px] px-2 py-0.5 rounded-full bg-muted text-muted-foreground inline-flex items-center gap-1">
+                {isQuit ? <ShieldCheck className="w-3 h-3" /> : <Timer className="w-3 h-3" />}
+                {isQuit ? "Quit habit" : `${habit.targetPerDay} min/day`}
+              </span>
+            )}
+            {habit.stackAfter && (
+              <Link href={`/habits/${habit.stackAfter.id}`} className="text-[11px] px-2 py-0.5 rounded-full bg-muted text-muted-foreground inline-flex items-center gap-1 hover:text-primary">
+                <Link2 className="w-3 h-3" /> after {habit.stackAfter.title}
+              </Link>
+            )}
+            {habit.stackedNext.map((n) => (
+              <Link key={n.id} href={`/habits/${n.id}`} className="text-[11px] px-2 py-0.5 rounded-full bg-primary/10 text-primary inline-flex items-center gap-1">
+                <Link2 className="w-3 h-3" /> then {n.title}
+              </Link>
+            ))}
+          </div>
+        </div>
+        <div className="flex flex-col sm:flex-row gap-2 shrink-0">
+          <ShareStreakButton
+            title={habit.title}
+            streak={streak}
+            longest={habit.streak?.longestStreak ?? 0}
+            species={habit.plantSpecies}
+            kind={habit.kind}
+            rate={isQuit ? undefined : completionRate}
+          />
+          <Link href={`/habits/${habit.id}/edit`}>
+            <Button variant="outline" size="sm" className="rounded-xl w-full">
+              <Pencil className="w-4 h-4 mr-1.5" /> Edit
+            </Button>
+          </Link>
+        </div>
       </div>
 
-      {/* Stats row */}
       <div className="grid grid-cols-3 gap-4">
-        <Card className={cn("card-lift", (habit.streak?.currentStreak ?? 0) >= 30 && "evergreen-shimmer")}>
+        <Card className={cn("card-lift", streak >= 30 && "evergreen-shimmer")}>
           <CardContent className="p-4 text-center">
             <Sprout className="w-6 h-6 text-emerald-500 mx-auto mb-1" />
-            <p className="text-2xl font-bold font-mono">{habit.streak?.currentStreak ?? 0}</p>
-            <p className="text-xs text-muted-foreground">Current Streak</p>
+            <p className="text-2xl font-bold font-mono">{streak}</p>
+            <p className="text-xs text-muted-foreground">{isQuit ? "Days clean" : "Current streak"}</p>
           </CardContent>
         </Card>
         <Card className="card-lift">
           <CardContent className="p-4 text-center">
             <Target className="w-6 h-6 text-primary mx-auto mb-1" />
             <p className="text-2xl font-bold font-mono">{habit.streak?.longestStreak ?? 0}</p>
-            <p className="text-xs text-muted-foreground">Longest Streak</p>
+            <p className="text-xs text-muted-foreground">{isQuit ? "Longest clean run" : "Longest streak"}</p>
           </CardContent>
         </Card>
         <Card className="card-lift">
           <CardContent className="p-4 text-center">
-            <Calendar className="w-6 h-6 text-emerald-500 mx-auto mb-1" />
-            <p className="text-2xl font-bold font-mono">{completionRate}%</p>
-            <p className="text-xs text-muted-foreground">30-Day Rate</p>
+            {isTimer ? <Timer className="w-6 h-6 text-sky-500 mx-auto mb-1" /> : <Calendar className="w-6 h-6 text-emerald-500 mx-auto mb-1" />}
+            <p className="text-2xl font-bold font-mono">
+              {isQuit ? slips30 : isTimer ? Math.round(minutes30 / 6) / 10 : `${completionRate}%`}
+            </p>
+            <p className="text-xs text-muted-foreground">
+              {isQuit ? "Slips (30 days)" : isTimer ? "Hours (30 days)" : "30-day rate"}
+            </p>
           </CardContent>
         </Card>
       </div>
 
-      {/* Completion Progress */}
-      <Card>
-        <CardHeader>
-          <CardTitle className="text-lg">30-Day Completion</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <div className="mb-3">
-            <Progress value={completionRate} />
-          </div>
-          <p className="text-sm text-muted-foreground">
-            {completedDays} of {scheduledDays} scheduled days completed
-          </p>
-        </CardContent>
-      </Card>
+      {isTimer && (
+        <Link href={`/focus?habit=${habit.id}`} className="block">
+          <Card className="card-lift bg-gradient-to-r from-sky-500/10 to-emerald-500/10 border-sky-500/20">
+            <CardContent className="p-4 flex items-center gap-3">
+              <div className="w-10 h-10 rounded-full bg-sky-500 text-white flex items-center justify-center">
+                <Play className="w-4 h-4" fill="currentColor" />
+              </div>
+              <div>
+                <p className="font-semibold text-sm">Start a focus session</p>
+                <p className="text-xs text-muted-foreground">Minutes are added to today automatically.</p>
+              </div>
+            </CardContent>
+          </Card>
+        </Link>
+      )}
 
-      {/* Calendar view */}
+      {!isQuit && (
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-lg">30-day completion</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <div className="mb-3">
+              <Progress value={completionRate} />
+            </div>
+            <p className="text-sm text-muted-foreground">
+              {completedDays} of {counted.length} scheduled days completed · rest days don&apos;t count against you
+            </p>
+          </CardContent>
+        </Card>
+      )}
+
       <Card>
         <CardHeader>
-          <CardTitle className="text-lg">Last 30 Days</CardTitle>
+          <CardTitle className="text-lg">Last 30 days</CardTitle>
         </CardHeader>
         <CardContent>
           <div className="grid grid-cols-10 gap-2">
-            {last30Days.map((day) => (
+            {last30Days.map((day, i) => (
               <div
                 key={day.dateStr}
-                title={`${day.dateStr} - ${!day.scheduled ? "Off day" : day.completed ? "Done" : "Missed"}`}
-                className={cn(
-                  "aspect-square rounded-md flex items-center justify-center text-xs",
-                  !day.scheduled
-                    ? "bg-muted/30 text-muted-foreground/40"
-                    : day.completed
-                    ? "bg-emerald-500 text-white"
-                    : "bg-muted text-muted-foreground"
-                )}
+                title={`${day.dateStr} — ${day.state}${isTimer && day.value ? ` (${day.value} min)` : ""}`}
+                className={cn("aspect-square rounded-md flex items-center justify-center text-xs animate-scale-in", stateCls[day.state])}
+                style={{ animationDelay: `${i * 12}ms` }}
               >
                 {Number(day.dateStr.slice(8))}
               </div>
+            ))}
+          </div>
+          <div className="flex flex-wrap gap-3 mt-4 text-[11px] text-muted-foreground">
+            {(isQuit
+              ? [["clean", "Clean"], ["slipped", "Slipped"]]
+              : [["done", "Done"], ["skipped", "Rest day"], ["missed", "Missed"], ["off", "Not scheduled"]]
+            ).map(([s, label]) => (
+              <span key={s} className="flex items-center gap-1.5">
+                <span className={cn("w-3 h-3 rounded-sm", stateCls[s as DayState])} /> {label}
+              </span>
             ))}
           </div>
         </CardContent>

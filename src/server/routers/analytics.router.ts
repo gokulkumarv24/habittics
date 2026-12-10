@@ -38,7 +38,7 @@ export const analyticsRouter = createTRPCRouter({
       const todayKey = await resolveTodayKey(ctx.db, userId, input?.dateKey);
 
       const allHabits = await ctx.db.habit.findMany({
-        where: { userId, isArchived: false },
+        where: { userId, isArchived: false, kind: { not: "QUIT" } },
         include: {
           streak: true,
           logs: { where: { date: dateKeyToUtcDate(todayKey) } },
@@ -101,7 +101,7 @@ export const analyticsRouter = createTRPCRouter({
       const weekStartKey = startOfWeekKey(todayKey, settings?.weekStartDay ?? 1);
 
       const habits = await ctx.db.habit.findMany({
-        where: { userId, isArchived: false },
+        where: { userId, isArchived: false, kind: { not: "QUIT" } },
       });
 
       const logs = await ctx.db.habitLog.findMany({
@@ -125,8 +125,14 @@ export const analyticsRouter = createTRPCRouter({
       const days = [];
       for (let i = 0; i < 7; i++) {
         const key = addDaysToKey(weekStartKey, i);
-        const scheduledForDay = habits.filter((h) =>
-          isScheduledOnKey(h.frequency as Frequency, h.customDays, key)
+        // Planned skips are rest days: they don't count against the day.
+        const skippedIds = new Set(
+          (logsByKey.get(key) ?? []).filter((l) => l.skipped).map((l) => l.habitId)
+        );
+        const scheduledForDay = habits.filter(
+          (h) =>
+            isScheduledOnKey(h.frequency as Frequency, h.customDays, key) &&
+            !skippedIds.has(h.id)
         );
         const scheduledIds = new Set(scheduledForDay.map((h) => h.id));
         const completedCount = (logsByKey.get(key) ?? []).filter(
@@ -216,7 +222,7 @@ export const analyticsRouter = createTRPCRouter({
       const startKey = addDaysToKey(todayKey, -90);
 
       const habits = await ctx.db.habit.findMany({
-        where: { userId, isArchived: false },
+        where: { userId, isArchived: false, kind: { not: "QUIT" } },
         select: { id: true },
       });
 
@@ -246,7 +252,7 @@ export const analyticsRouter = createTRPCRouter({
       const startKey = addDaysToKey(todayKey, -59); // last 60 days
 
       const habits = await ctx.db.habit.findMany({
-        where: { userId, isArchived: false },
+        where: { userId, isArchived: false, kind: { not: "QUIT" } },
         select: { id: true, title: true, frequency: true, customDays: true },
       });
       if (habits.length === 0) {

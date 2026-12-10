@@ -6,14 +6,11 @@ import {
   dateKeyToUtcDate,
   utcDateToKey,
   localDateKey,
-  type DateKey,
 } from "@/lib/dates";
-import {
-  computeStreak,
-  isScheduledOnKey,
-  milestoneReached,
-  type Frequency,
-} from "@/lib/streak";
+import { computeQuitStreak, isScheduledOnKey, type Frequency } from "@/lib/streak";
+import { isSpeciesUnlocked } from "@/lib/garden";
+import { setHabitLog } from "@/server/services/habit-log";
+import { getGardenStats } from "@/server/services/garden";
 
 const dateKeySchema = z.string().regex(DATE_KEY_REGEX, "Expected yyyy-MM-dd");
 
@@ -40,6 +37,7 @@ export const habitRouter = createTRPCRouter({
         include: {
           category: true,
           streak: true,
+          stackAfter: { select: { id: true, title: true } },
           logs: {
             where: { date: dateKeyToUtcDate(todayKey) },
             take: 1,
@@ -47,6 +45,29 @@ export const habitRouter = createTRPCRouter({
         },
         orderBy: { order: "asc" },
       });
+
+      // Quit-habit streaks grow every day without any action, so compute them live.
+      const quitIds = habits.filter((h) => h.kind === "QUIT").map((h) => h.id);
+      if (quitIds.length > 0) {
+        const slips = await ctx.db.habitLog.findMany({
+          where: { habitId: { in: quitIds }, slipped: true },
+          select: { habitId: true, date: true },
+        });
+        for (const h of habits) {
+          if (h.kind !== "QUIT") continue;
+          const current = computeQuitStreak({
+            slipKeys: new Set(
+              slips.filter((s) => s.habitId === h.id).map((s) => utcDateToKey(new Date(s.date)))
+            ),
+            startKey: utcDateToKey(h.startDate),
+            todayKey,
+          });
+          if (h.streak) {
+            h.streak.currentStreak = current;
+            h.streak.longestStreak = Math.max(h.streak.longestStreak, current);
+          }
+        }
+      }
 
       if (input?.todayOnly) {
         return habits.filter((h) =>
@@ -64,7 +85,9 @@ export const habitRouter = createTRPCRouter({
         include: {
           category: true,
           streak: true,
-          logs: { orderBy: { date: "desc" }, take: 90 },
+          stackAfter: { select: { id: true, title: true } },
+          stackedNext: { select: { id: true, title: true }, where: { isArchived: false } },
+          logs: { orderBy: { date: "desc" }, take: 120 },
         },
       });
       if (!habit) throw new TRPCError({ code: "NOT_FOUND", message: "Habit not found" });
@@ -86,10 +109,14 @@ export const habitRouter = createTRPCRouter({
         scheduledTime: z.string().regex(/^\d{2}:\d{2}$/).optional(),
         categoryId: z.string().optional(),
         startDate: z.date().optional(),
+        kind: z.enum(["BUILD", "QUIT", "TIMER"]).default("BUILD"),
+        plantSpecies: z.string().default("sprout"),
+        stackAfterId: z.string().optional(),
       })
     )
     .mutation(async ({ ctx, input }) => {
       const userId = ctx.session.user.id!;
+      await assertHabitExtras(ctx.db, userId, input.plantSpecies, input.stackAfterId);
       const maxOrder = await ctx.db.habit.aggregate({
         where: { userId },
         _max: { order: true },
@@ -126,10 +153,17 @@ export const habitRouter = createTRPCRouter({
         reminderTime: z.string().regex(/^\d{2}:\d{2}$/).nullable().optional(),
         scheduledTime: z.string().regex(/^\d{2}:\d{2}$/).nullable().optional(),
         categoryId: z.string().nullable().optional(),
+        kind: z.enum(["BUILD", "QUIT", "TIMER"]).optional(),
+        plantSpecies: z.string().optional(),
+        stackAfterId: z.string().nullable().optional(),
       })
     )
     .mutation(async ({ ctx, input }) => {
       const { id, ...data } = input;
+      if (data.stackAfterId === id) {
+        throw new TRPCError({ code: "BAD_REQUEST", message: "A habit can't stack after itself" });
+      }
+      await assertHabitExtras(ctx.db, ctx.session.user.id!, data.plantSpecies, data.stackAfterId);
       return ctx.db.habit.update({
         where: { id, userId: ctx.session.user.id! },
         data,
@@ -145,13 +179,12 @@ export const habitRouter = createTRPCRouter({
       });
     }),
 
+  /** Legacy toggle, kept for older cached clients. Prefer `setLog`. */
   toggleComplete: protectedProcedure
     .input(
       z.object({
         habitId: z.string(),
-        // The user's local calendar date being toggled (may be a past day).
         dateKey: dateKeySchema,
-        // The user's actual "today" — anchors streak calculation on backfills.
         todayKey: dateKeySchema.optional(),
         value: z.number().optional(),
         note: z.string().optional(),
@@ -159,65 +192,37 @@ export const habitRouter = createTRPCRouter({
     )
     .mutation(async ({ ctx, input }) => {
       const userId = ctx.session.user.id!;
-      const date = dateKeyToUtcDate(input.dateKey);
-
-      const habit = await ctx.db.habit.findFirst({
-        where: { id: input.habitId, userId },
+      const existing = await ctx.db.habitLog.findFirst({
+        where: { habitId: input.habitId, date: dateKeyToUtcDate(input.dateKey), habit: { userId } },
       });
-      if (!habit) throw new TRPCError({ code: "NOT_FOUND", message: "Habit not found" });
-
-      const existing = await ctx.db.habitLog.findUnique({
-        where: { habitId_date: { habitId: input.habitId, date } },
+      return setHabitLog(ctx.db, userId, {
+        ...input,
+        status: existing?.completed ? "none" : "done",
       });
-
-      let log;
-      if (existing) {
-        log = await ctx.db.habitLog.update({
-          where: { id: existing.id },
-          data: { completed: !existing.completed, value: input.value ?? existing.value },
-        });
-      } else {
-        log = await ctx.db.habitLog.create({
-          data: {
-            habitId: input.habitId,
-            date,
-            completed: true,
-            value: input.value ?? 1,
-            note: input.note,
-          },
-        });
-      }
-
-      const previousStreak = (
-        await ctx.db.habitStreak.findUnique({ where: { habitId: input.habitId } })
-      )?.currentStreak ?? 0;
-
-      // Streaks are measured from the user's real today, not the day being
-      // (back)filled; without a client todayKey fall back to the later of the
-      // toggled day and the server's local date.
-      const serverToday = localDateKey();
-      const anchorKey =
-        input.todayKey ?? (input.dateKey > serverToday ? input.dateKey : serverToday);
-      const streak = await updateStreak(ctx.db, input.habitId, anchorKey);
-
-      // Streak milestone notification
-      const milestone = milestoneReached(previousStreak, streak.currentStreak);
-      if (log.completed && milestone) {
-        await ctx.db.notification.create({
-          data: {
-            userId,
-            type: "STREAK_MILESTONE",
-            title: `${milestone}-day streak!`,
-            message: `"${habit.title}" has a ${milestone}-day streak. Keep it growing!`,
-          },
-        });
-      }
-
-      // Auto-progress goals linked to this habit
-      await applyLinkedGoalProgress(ctx.db, userId, habit, log.completed, input.dateKey);
-
-      return { log, streak };
     }),
+
+  /** Idempotent: set a day's log to an explicit state (offline-queue safe). */
+  setLog: protectedProcedure
+    .input(
+      z.object({
+        habitId: z.string(),
+        dateKey: dateKeySchema,
+        todayKey: dateKeySchema.optional(),
+        status: z.enum(["done", "skipped", "slipped", "none"]),
+        value: z.number().int().min(0).max(100000).optional(),
+        note: z.string().max(500).optional(),
+      })
+    )
+    .mutation(({ ctx, input }) => setHabitLog(ctx.db, ctx.session.user.id!, input)),
+
+  restore: protectedProcedure
+    .input(z.object({ id: z.string() }))
+    .mutation(({ ctx, input }) =>
+      ctx.db.habit.update({
+        where: { id: input.id, userId: ctx.session.user.id! },
+        data: { isArchived: false },
+      })
+    ),
 
   getLogsForRange: protectedProcedure
     .input(
@@ -248,87 +253,21 @@ export const habitRouter = createTRPCRouter({
 
 type DbClient = typeof import("@/server/db/client").db;
 
-async function updateStreak(db: DbClient, habitId: string, todayKey: DateKey) {
-  const habit = await db.habit.findUnique({
-    where: { id: habitId },
-    select: { frequency: true, customDays: true },
-  });
-  if (!habit) throw new TRPCError({ code: "NOT_FOUND", message: "Habit not found" });
-
-  const logs = await db.habitLog.findMany({
-    where: { habitId, completed: true },
-    orderBy: { date: "desc" },
-    take: 400,
-    select: { date: true },
-  });
-
-  const completedKeys = new Set(logs.map((l) => utcDateToKey(new Date(l.date))));
-
-  const { currentStreak } = computeStreak({
-    completedKeys,
-    todayKey,
-    frequency: habit.frequency as Frequency,
-    customDays: habit.customDays,
-  });
-
-  const existing = await db.habitStreak.findUnique({ where: { habitId } });
-  const longestStreak = Math.max(currentStreak, existing?.longestStreak ?? 0);
-
-  return db.habitStreak.upsert({
-    where: { habitId },
-    update: {
-      currentStreak,
-      longestStreak,
-      lastCompletedAt: logs[0]?.date || null,
-    },
-    create: { habitId, currentStreak, longestStreak },
-  });
-}
-
-/**
- * When a habit completion is toggled, adjust progress on any active goal
- * linked to that habit (one completion = +1 progress) and auto-complete
- * goals that reach their target.
- */
-async function applyLinkedGoalProgress(
+/** Validates species unlocks and that a stack anchor belongs to the user. */
+async function assertHabitExtras(
   db: DbClient,
   userId: string,
-  habit: { id: string; title: string },
-  completed: boolean,
-  dateKey: DateKey
+  plantSpecies?: string,
+  stackAfterId?: string | null
 ) {
-  const day = dateKeyToUtcDate(dateKey);
-  const goals = await db.goal.findMany({
-    where: {
-      userId,
-      linkedHabitId: habit.id,
-      status: { in: ["NOT_STARTED", "IN_PROGRESS"] },
-      startDate: { lte: new Date(`${dateKey}T23:59:59.999Z`) },
-      endDate: { gte: day },
-    },
-  });
-
-  for (const goal of goals) {
-    const nextValue = Math.max(0, goal.currentValue + (completed ? 1 : -1));
-    const reachedTarget = goal.targetValue != null && nextValue >= goal.targetValue;
-
-    await db.goal.update({
-      where: { id: goal.id },
-      data: {
-        currentValue: nextValue,
-        status: reachedTarget ? "COMPLETED" : "IN_PROGRESS",
-      },
-    });
-
-    if (reachedTarget) {
-      await db.notification.create({
-        data: {
-          userId,
-          type: "GOAL_COMPLETED",
-          title: "Goal completed!",
-          message: `"${goal.title}" reached its target of ${goal.targetValue}${goal.unit ? ` ${goal.unit}` : ""} — powered by your "${habit.title}" habit.`,
-        },
-      });
+  if (plantSpecies && plantSpecies !== "sprout") {
+    const { level } = await getGardenStats(db, userId);
+    if (!isSpeciesUnlocked(plantSpecies, level)) {
+      throw new TRPCError({ code: "BAD_REQUEST", message: "That plant species isn't unlocked yet" });
     }
+  }
+  if (stackAfterId) {
+    const anchor = await db.habit.findFirst({ where: { id: stackAfterId, userId } });
+    if (!anchor) throw new TRPCError({ code: "BAD_REQUEST", message: "Stack anchor not found" });
   }
 }

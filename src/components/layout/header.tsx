@@ -1,7 +1,9 @@
 "use client";
 
 import { useSession, signOut } from "next-auth/react";
-import { Moon, Sun, LogOut, User, Menu } from "lucide-react";
+import { Moon, Sun, LogOut, User, Menu, Search } from "lucide-react";
+import { clearPersistedCache } from "@/lib/trpc";
+import { openCommandPalette } from "@/components/layout/command-palette";
 import { useTheme } from "next-themes";
 import { Button } from "@/components/ui/button";
 import { NotificationsBell } from "@/components/layout/notifications-bell";
@@ -11,7 +13,7 @@ export function Header({ onMenuClick }: { onMenuClick?: () => void }) {
   const { theme, setTheme } = useTheme();
 
   return (
-    <header className="sticky top-0 z-30 flex items-center justify-between h-14 px-4 lg:px-6 glass-nav">
+    <header className="sticky top-0 z-30 flex items-center justify-between h-[calc(3.5rem+env(safe-area-inset-top))] pt-[env(safe-area-inset-top)] px-4 lg:px-6 glass-nav">
       {/* Mobile menu */}
       <Button
         variant="ghost"
@@ -28,6 +30,15 @@ export function Header({ onMenuClick }: { onMenuClick?: () => void }) {
 
       {/* Right actions */}
       <div className="flex items-center gap-1">
+        <Button
+          variant="ghost"
+          size="icon"
+          className="lg:hidden w-9 h-9 rounded-xl hover:bg-accent"
+          onClick={openCommandPalette}
+          aria-label="Search"
+        >
+          <Search className="w-4 h-4" />
+        </Button>
         <NotificationsBell />
 
         <Button
@@ -67,7 +78,10 @@ export function Header({ onMenuClick }: { onMenuClick?: () => void }) {
             variant="ghost"
             size="icon"
             className="w-8 h-8 rounded-xl hover:bg-destructive/10 hover:text-destructive transition-colors"
-            onClick={() => signOut({ callbackUrl: "/" })}
+            onClick={() => {
+              clearPersistedCache();
+              void signOut({ callbackUrl: "/" });
+            }}
             aria-label="Sign out"
           >
             <LogOut className="w-3.5 h-3.5" />

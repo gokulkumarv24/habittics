@@ -42,6 +42,13 @@ export function ReminderScheduler() {
   );
   const { data: settings } = trpc.user.getSettings.useQuery();
   const firedRef = useRef<Set<string>>(new Set());
+  // When this device gets server push reminders, don't double up with a local notification.
+  const hasPushRef = useRef(false);
+  useEffect(() => {
+    navigator.serviceWorker?.getRegistration().then((reg) =>
+      reg?.pushManager?.getSubscription().then((sub) => (hasPushRef.current = !!sub))
+    ).catch(() => {});
+  }, []);
 
   useEffect(() => {
     const timer = setInterval(() => {
@@ -52,7 +59,8 @@ export function ReminderScheduler() {
       for (const habit of habits) {
         if (!habit.reminderTime || habit.isArchived) continue;
         if (!isScheduledOnKey(habit.frequency as Frequency, habit.customDays as number[], todayKey)) continue;
-        if (habit.logs.length > 0 && habit.logs[0].completed) continue; // already done today
+        const log = habit.logs[0];
+        if (log && (log.completed || log.skipped)) continue; // already done or resting today
 
         const fireKey = `${todayKey}-${habit.id}-${habit.reminderTime}`;
         if (habit.reminderTime !== nowHHmm || firedRef.current.has(fireKey)) continue;
@@ -61,7 +69,7 @@ export function ReminderScheduler() {
         const title = "Time to water a habit 🌱";
         const body = `"${habit.title}" is scheduled now${habit.unit ? ` — ${habit.targetPerDay} ${habit.unit}` : ""}.`;
         toast(title, { description: body });
-        if (settings?.pushNotify !== false) {
+        if (settings?.pushNotify !== false && !hasPushRef.current) {
           showBrowserNotification(title, body);
         }
       }

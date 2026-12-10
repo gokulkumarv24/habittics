@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<title>Offline — HabitFlow</title>
+<style>
+  :root { color-scheme: light dark; }
+  body { margin:0; min-height:100vh; display:grid; place-items:center; font-family: system-ui, -apple-system, Segoe UI, sans-serif;
+    background:#f6f9f4; color:#14231a; text-align:center; padding:24px; }
+  @media (prefers-color-scheme: dark) { body { background:#080c0a; color:#e7f2ea; } p { color:#9fb3a6 !important; } }
+  img { width:88px; height:88px; border-radius:22px; animation: sway 3s ease-in-out infinite; transform-origin: bottom center; }
+  @keyframes sway { 0%,100% { transform: rotate(-3deg);} 50% { transform: rotate(3deg);} }
+  h1 { font-size:22px; margin:20px 0 8px; }
+  p { color:#5b6f62; max-width:320px; line-height:1.5; margin:0 auto 20px; }
+  button { background:#16a34a; color:#fff; border:0; border-radius:12px; padding:12px 22px; font-size:15px; font-weight:600; cursor:pointer; }
+</style>
+</head>
+<body>
+  <main>
+    <img src="/icons/icon-192.png" alt="" />
+    <h1>You're offline</h1>
+    <p>Pages you've opened before still work, and habits you water offline sync automatically when you're back.</p>
+    <button onclick="location.reload()">Try again</button>
+  </main>
+  <script>addEventListener('online', () => location.reload());</script>
+</body>
+</html>

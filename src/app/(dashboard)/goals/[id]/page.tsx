@@ -1,5 +1,7 @@
 "use client";
 
+import { useDeferredDelete } from "@/hooks/use-deferred-delete";
+
 import { useParams } from "next/navigation";
 import { trpc } from "@/lib/trpc";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -32,6 +34,7 @@ export default function GoalDetailPage() {
   const deleteAction = trpc.goal.deleteAction.useMutation({
     onSuccess: () => utils.goal.getById.invalidate({ id: params.id as string }),
   });
+  const deferredDelete = useDeferredDelete((actionId) => deleteAction.mutateAsync({ actionId }).then(() => {}));
 
   if (isLoading) {
     return (
@@ -105,7 +108,7 @@ export default function GoalDetailPage() {
           <CardTitle className="text-lg">Actions</CardTitle>
         </CardHeader>
         <CardContent className="space-y-2">
-          {goal.actions.map((action) => (
+          {goal.actions.filter((a) => !deferredDelete.isHidden(a.id)).map((action) => (
             <div
               key={action.id}
               className="flex items-center gap-3 px-3 py-2.5 rounded-lg border hover:bg-muted/50 transition-colors"
@@ -126,7 +129,7 @@ export default function GoalDetailPage() {
                 </span>
               )}
               <button
-                onClick={() => deleteAction.mutate({ actionId: action.id })}
+                onClick={() => deferredDelete.remove(action.id, action.title)}
                 className="text-muted-foreground hover:text-destructive"
               >
                 <Trash2 className="w-4 h-4" />

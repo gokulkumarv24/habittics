@@ -8,7 +8,9 @@ import { Label } from "@/components/ui/label";
 import { useState, useEffect } from "react";
 import { useSession } from "next-auth/react";
 import { useTheme } from "next-themes";
-import { Download, BellRing } from "lucide-react";
+import { Download } from "lucide-react";
+import { PushSettings } from "@/components/settings/push-settings";
+import { ImportData } from "@/components/settings/import-data";
 
 function downloadFile(filename: string, content: string, mime: string) {
   const blob = new Blob([content], { type: mime });
@@ -78,19 +80,6 @@ export default function SettingsPage() {
     },
   });
 
-  const [notifPermission, setNotifPermission] = useState<string>("default");
-  useEffect(() => {
-    if (typeof window !== "undefined" && "Notification" in window) {
-      setNotifPermission(Notification.permission);
-    }
-  }, []);
-
-  const requestNotificationPermission = async () => {
-    if (!("Notification" in window)) return;
-    const result = await Notification.requestPermission();
-    setNotifPermission(result);
-  };
-
   const exportQuery = trpc.user.exportData.useQuery(undefined, { enabled: false });
 
   const handleExportJson = async () => {
@@ -112,6 +101,8 @@ export default function SettingsPage() {
         category: habit.category?.name ?? "",
         date: new Date(log.date).toISOString().slice(0, 10),
         completed: log.completed,
+        skipped: log.skipped,
+        slipped: log.slipped,
         value: log.value,
         note: log.note ?? "",
       }))
@@ -183,6 +174,16 @@ export default function SettingsPage() {
               value={settingsForm.timezone}
               onChange={(e) => setSettingsForm({ ...settingsForm, timezone: e.target.value })}
             >
+              {(() => {
+                const detected = typeof Intl !== "undefined" ? Intl.DateTimeFormat().resolvedOptions().timeZone : "UTC";
+                const known = ["UTC", "America/New_York", "America/Chicago", "America/Denver", "America/Los_Angeles", "Asia/Kolkata", "Europe/London", "Asia/Tokyo"];
+                const extra = [detected, settingsForm.timezone].filter((tz, i, a) => tz && !known.includes(tz) && a.indexOf(tz) === i);
+                return extra.map((tz) => (
+                  <option key={tz} value={tz}>
+                    {tz}{tz === detected ? " (this device)" : ""}
+                  </option>
+                ));
+              })()}
               <option value="UTC">UTC</option>
               <option value="America/New_York">Eastern Time</option>
               <option value="America/Chicago">Central Time</option>
@@ -236,21 +237,7 @@ export default function SettingsPage() {
             </label>
           </div>
 
-          {settingsForm.pushNotify && notifPermission !== "granted" && (
-            <div className="flex items-center gap-3 p-3 rounded-lg bg-amber-50 dark:bg-amber-950/30 border border-amber-200/60 dark:border-amber-800/40">
-              <BellRing className="w-4 h-4 text-amber-600 shrink-0" />
-              <p className="text-xs flex-1">
-                {notifPermission === "denied"
-                  ? "Browser notifications are blocked — enable them in your browser's site settings to receive habit reminders."
-                  : "Allow browser notifications so habit reminders can reach you."}
-              </p>
-              {notifPermission === "default" && (
-                <Button size="sm" variant="outline" onClick={requestNotificationPermission}>
-                  Enable
-                </Button>
-              )}
-            </div>
-          )}
+          {settingsForm.pushNotify && <PushSettings />}
 
           <Button
             onClick={() => updateSettings.mutate(settingsForm)}
@@ -268,7 +255,7 @@ export default function SettingsPage() {
         </CardHeader>
         <CardContent className="space-y-3">
           <p className="text-sm text-muted-foreground">
-            Download everything you&apos;ve tracked — habits, logs, goals, day plans, and settings.
+            Download everything you&apos;ve tracked — habits, logs, goals, day plans, check-ins and settings.
           </p>
           <div className="flex gap-3">
             <Button variant="outline" onClick={handleExportJson} disabled={exportQuery.isFetching}>
@@ -279,6 +266,9 @@ export default function SettingsPage() {
               <Download className="w-4 h-4 mr-2" />
               Export Logs CSV
             </Button>
+          </div>
+          <div className="pt-4 border-t">
+            <ImportData />
           </div>
         </CardContent>
       </Card>

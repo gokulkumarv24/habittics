@@ -31,12 +31,19 @@ enum HabitFrequency {
   CUSTOM
 }
 
+enum HabitKind {
+  BUILD // do something (default)
+  QUIT  // stop doing something — tracks days since last slip
+  TIMER // spend N minutes — logged via the focus timer
+}
+
 enum NotificationType {
   REMINDER
   STREAK_MILESTONE
   GOAL_DEADLINE
   GOAL_COMPLETED
   SYSTEM
+  PARTNER
 }
 
 // ============== AUTH MODELS ==============
@@ -57,6 +64,12 @@ model User {
   notifications Notification[]
   dayPlans      DayPlan[]
   settings      UserSettings?
+  checkIns      DailyCheckIn[]
+  reviews       WeeklyReview[]
+  focusSessions FocusSession[]
+  pushSubscriptions PushSubscription[]
+  partnershipsSent     Partnership[] @relation("PartnerInviter")
+  partnershipsReceived Partnership[] @relation("PartnerInvitee")
   accounts      Account[]
   sessions      Session[]
 
@@ -128,6 +141,9 @@ model Habit {
   description  String?
   icon         String         @default("check-circle")
   color        String         @default("#10b981")
+  kind         HabitKind      @default(BUILD)
+  plantSpecies String         @default("sprout")
+  stackAfterId String?        // habit stacking: "after <stackAfter>, do this"
   frequency    HabitFrequency @default(DAILY)
   customDays   Int[]          @default([])
   targetPerDay Int            @default(1)
@@ -145,6 +161,9 @@ model Habit {
   logs        HabitLog[]
   streak      HabitStreak?
   linkedGoals Goal[]       @relation("HabitGoals")
+  stackAfter  Habit?       @relation("HabitStack", fields: [stackAfterId], references: [id], onDelete: SetNull)
+  stackedNext Habit[]      @relation("HabitStack")
+  focusSessions FocusSession[]
 
   @@index([userId, isArchived])
   @@index([userId, categoryId])
@@ -156,7 +175,9 @@ model HabitLog {
   habitId   String
   date      DateTime @db.Date
   completed Boolean  @default(false)
-  value     Int      @default(0)
+  skipped   Boolean  @default(false) // planned rest day — never breaks a streak
+  slipped   Boolean  @default(false) // QUIT habits: the user slipped on this day
+  value     Int      @default(0)     // count, or minutes for TIMER habits
   note      String?
   createdAt DateTime @default(now())
 
@@ -299,4 +320,100 @@ model DayPlanItem {
 
   @@index([dayPlanId, order])
   @@map("day_plan_items")
+}
+
+// ============== WELLBEING, FOCUS & REVIEW ==============
+
+model DailyCheckIn {
+  id        String   @id @default(cuid())
+  userId    String
+  date      DateTime @db.Date
+  mood      Int      // 1 (awful) … 5 (great)
+  energy    Int?     // 1 … 5
+  note      String?  // short journal entry
+  tags      String[] @default([])
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, date])
+  @@index([userId, date])
+  @@map("daily_checkins")
+}
+
+model WeeklyReview {
+  id         String   @id @default(cuid())
+  userId     String
+  weekStart  DateTime @db.Date
+  rating     Int?     // 1 … 5
+  wins       String?
+  challenges String?
+  nextFocus  String?
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, weekStart])
+  @@map("weekly_reviews")
+}
+
+model FocusSession {
+  id         String   @id @default(cuid())
+  userId     String
+  habitId    String?
+  planItemId String?
+  label      String?
+  minutes    Int
+  date       DateTime @db.Date
+  createdAt  DateTime @default(now())
+
+  user  User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  habit Habit? @relation(fields: [habitId], references: [id], onDelete: SetNull)
+
+  @@index([userId, date])
+  @@map("focus_sessions")
+}
+
+// ============== PUSH & ACCOUNTABILITY ==============
+
+model PushSubscription {
+  id        String   @id @default(cuid())
+  userId    String
+  endpoint  String   @unique
+  p256dh    String
+  auth      String
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("push_subscriptions")
+}
+
+/// Dedupe key for server-sent reminders, e.g. "habit:<id>:2026-12-11".
+model SentReminder {
+  key       String   @id
+  createdAt DateTime @default(now())
+
+  @@map("sent_reminders")
+}
+
+model Partnership {
+  id         String    @id @default(cuid())
+  inviterId  String
+  inviteeId  String?
+  code       String    @unique
+  acceptedAt DateTime?
+  lastNudgeByInviter DateTime?
+  lastNudgeByInvitee DateTime?
+  createdAt  DateTime  @default(now())
+
+  inviter User  @relation("PartnerInviter", fields: [inviterId], references: [id], onDelete: Cascade)
+  invitee User? @relation("PartnerInvitee", fields: [inviteeId], references: [id], onDelete: Cascade)
+
+  @@index([inviterId])
+  @@index([inviteeId])
+  @@map("partnerships")
 }

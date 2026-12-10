@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import {
   computeStreak,
+  computeQuitStreak,
   isScheduledOnKey,
   milestoneReached,
 } from "./streak";
@@ -147,5 +148,46 @@ describe("milestoneReached", () => {
     expect(milestoneReached(7, 8)).toBeNull();
     expect(milestoneReached(0, 1)).toBeNull();
     expect(milestoneReached(99, 100)).toBe(100);
+  });
+});
+
+describe("skip days", () => {
+  it("a skipped scheduled day neither breaks nor extends the streak", () => {
+    // Daily habit: done 10, skipped 11 (rest), done 12 — today 12
+    const r = computeStreak({
+      completedKeys: new Set(["2026-12-10", "2026-12-12"]),
+      skippedKeys: new Set(["2026-12-11"]),
+      todayKey: "2026-12-12",
+      frequency: "DAILY",
+      customDays: [],
+    });
+    expect(r.currentStreak).toBe(2);
+    expect(r.freezesUsed).toEqual([]);
+  });
+});
+
+describe("quit streak", () => {
+  it("counts days since the habit started when never slipped", () => {
+    expect(
+      computeQuitStreak({ slipKeys: new Set(), startKey: "2026-12-01", todayKey: "2026-12-11" })
+    ).toBe(10);
+  });
+  it("counts days since the latest slip", () => {
+    expect(
+      computeQuitStreak({
+        slipKeys: new Set(["2026-12-03", "2026-12-08"]),
+        startKey: "2026-12-01",
+        todayKey: "2026-12-11",
+      })
+    ).toBe(3);
+  });
+  it("a slip today resets to zero and future slips are ignored", () => {
+    expect(
+      computeQuitStreak({
+        slipKeys: new Set(["2026-12-11", "2026-12-20"]),
+        startKey: "2026-12-01",
+        todayKey: "2026-12-11",
+      })
+    ).toBe(0);
   });
 });

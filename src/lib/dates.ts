@@ -60,3 +60,9 @@ export function addDaysToKey(key: DateKey, days: number): DateKey {
 export function monthOfKey(key: DateKey): string {
   return key.slice(0, 7);
 }
+
+/** First day of the week containing `key`; weekStartDay 0=Sun … 6=Sat. */
+export function weekStartKeyOf(key: DateKey, weekStartDay = 1): DateKey {
+  const offset = (dayOfWeekOfKey(key) - weekStartDay + 7) % 7;
+  return addDaysToKey(key, -offset);
+}

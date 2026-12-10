@@ -13,6 +13,9 @@ import { format } from "date-fns";
 import { trpc } from "@/lib/trpc";
 import { Plant } from "@/components/garden/plant";
 import { localDateKey } from "@/lib/dates";
+import { GardenWeather } from "@/components/dashboard/garden-weather";
+import { MoodCheckIn } from "@/components/dashboard/mood-checkin";
+import { ReviewBanner } from "@/components/dashboard/review-banner";
 
 export default function DashboardPage() {
   const { data: session } = useSession();
@@ -49,6 +52,7 @@ export default function DashboardPage() {
             <div className="w-10 h-12">
               <Plant
                 streak={topStreak.streak?.currentStreak ?? 0}
+                species={topStreak.plantSpecies}
                 animated
                 phaseOffset={0}
               />
@@ -66,6 +70,10 @@ export default function DashboardPage() {
         )}
       </div>
 
+      <ReviewBanner />
+
+      <GardenWeather />
+
       {/* Stats Cards */}
       <StatsOverview />
 
@@ -75,6 +83,7 @@ export default function DashboardPage() {
           <TodayHabits />
         </div>
         <div className="space-y-6">
+          <MoodCheckIn />
           <TodayPlan />
           <ActiveGoals />
         </div>

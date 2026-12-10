@@ -41,6 +41,8 @@ export function isScheduledOnKey(
 
 export interface StreakInput {
   completedKeys: Set<DateKey>;
+  /** Planned rest days: treated like non-scheduled days (never break, never add). */
+  skippedKeys?: Set<DateKey>;
   todayKey: DateKey;
   frequency: Frequency;
   customDays: number[];
@@ -55,6 +57,7 @@ export interface StreakResult {
 
 export function computeStreak({
   completedKeys,
+  skippedKeys,
   todayKey,
   frequency,
   customDays,
@@ -66,7 +69,7 @@ export function computeStreak({
 
   let key = todayKey;
   for (let i = 0; i < maxLookbackDays; i++) {
-    if (isScheduledOnKey(frequency, customDays, key)) {
+    if (isScheduledOnKey(frequency, customDays, key) && !skippedKeys?.has(key)) {
       if (completedKeys.has(key)) {
         currentStreak++;
       } else if (i === 0) {
@@ -111,4 +114,29 @@ export function milestoneReached(previous: number, current: number): number | nu
     if (previous < m && current >= m) return m;
   }
   return null;
+}
+
+/**
+ * Streak for a QUIT habit: whole days since the most recent slip, or since
+ * the habit started if the user never slipped. A slip today resets to 0.
+ */
+export function computeQuitStreak({
+  slipKeys,
+  startKey,
+  todayKey,
+}: {
+  slipKeys: Set<DateKey>;
+  startKey: DateKey;
+  todayKey: DateKey;
+}): number {
+  let lastSlip: DateKey | null = null;
+  for (const k of slipKeys) {
+    if (k <= todayKey && (lastSlip === null || k > lastSlip)) lastSlip = k;
+  }
+  const from = lastSlip ?? startKey;
+  if (from > todayKey) return 0;
+  const days = Math.round(
+    (Date.parse(`${todayKey}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000
+  );
+  return Math.max(0, days);
 }

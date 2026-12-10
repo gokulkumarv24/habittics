@@ -1,5 +1,7 @@
 "use client";
 
+import { useDeferredDelete } from "@/hooks/use-deferred-delete";
+
 import { useState, useMemo } from "react";
 import { trpc } from "@/lib/trpc";
 import { Button } from "@/components/ui/button";
@@ -38,6 +40,7 @@ export default function PlannerPage() {
   const deleteItem = trpc.dayPlan.deleteItem.useMutation({
     onSuccess: () => utils.dayPlan.getByDate.invalidate({ date: dateStr }),
   });
+  const deferredDelete = useDeferredDelete((itemId) => deleteItem.mutateAsync({ itemId }).then(() => {}));
 
   const [newItem, setNewItem] = useState({ title: "", startTime: "", endTime: "", priority: 0 });
   const [showAdd, setShowAdd] = useState(false);
@@ -297,7 +300,7 @@ export default function PlannerPage() {
 
               {/* Items List */}
               {plan?.items && plan.items.length > 0 ? (
-                plan.items.map((item) => (
+                plan.items.filter((i) => !deferredDelete.isHidden(i.id)).map((item) => (
                   <div
                     key={item.id}
                     className={`flex items-center gap-3 p-3 rounded-lg border border-l-4 ${PRIORITY_COLORS[item.priority]} ${
@@ -327,7 +330,7 @@ export default function PlannerPage() {
                       {PRIORITY_LABELS[item.priority]}
                     </span>
                     <button
-                      onClick={() => deleteItem.mutate({ itemId: item.id })}
+                      onClick={() => deferredDelete.remove(item.id, item.title)}
                       className="text-muted-foreground hover:text-destructive transition-colors"
                     >
                       <Trash2 className="w-4 h-4" />

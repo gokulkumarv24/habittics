@@ -6,7 +6,10 @@ export async function middleware(req: NextRequest) {
   const { pathname } = req.nextUrl;
 
   // Protected routes
-  const protectedRoutes = ["/dashboard", "/habits", "/goals", "/analytics", "/settings", "/planner"];
+  const protectedRoutes = [
+    "/dashboard", "/habits", "/goals", "/analytics", "/settings", "/planner",
+    "/focus", "/journal", "/greenhouse", "/review", "/partners", "/invite",
+  ];
   const isProtected = protectedRoutes.some((route) => pathname.startsWith(route));
   const authRoutes = ["/login", "/register"];
   const isAuthRoute = authRoutes.includes(pathname);
@@ -33,7 +36,9 @@ export async function middleware(req: NextRequest) {
   }
 
   if (isProtected && !isLoggedIn) {
-    return NextResponse.redirect(new URL("/login", req.url));
+    const login = new URL("/login", req.url);
+    login.searchParams.set("callbackUrl", pathname + req.nextUrl.search);
+    return NextResponse.redirect(login);
   }
 
   if (isAuthRoute && isLoggedIn) {
@@ -44,5 +49,5 @@ export async function middleware(req: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/((?!api|_next/static|_next/image|favicon.ico).*)"],
+  matcher: ["/((?!api|_next/static|_next/image|favicon.ico|sw.js|manifest.json|offline.html|icons|screenshots).*)"],
 };
