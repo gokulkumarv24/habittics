@@ -1,6 +1,9 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { usePathname, useRouter } from "next/navigation";
+import { trpc } from "@/lib/trpc";
+import { localDateKey } from "@/lib/dates";
 import { Toaster } from "sonner";
 import { Sidebar } from "@/components/layout/sidebar";
 import { Header } from "@/components/layout/header";
@@ -21,6 +24,20 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
   // would otherwise differ from the server HTML and cause a hydration mismatch.
   const [mounted, setMounted] = useState(false);
   useEffect(() => setMounted(true), []);
+
+  // First-run: brand-new accounts (no habits, no tasks, never onboarded) go to /welcome.
+  const router = useRouter();
+  const pathname = usePathname();
+  const settingsQ = trpc.user.getSettings.useQuery();
+  const habitsQ = trpc.habit.getAll.useQuery({ dateKey: localDateKey() });
+  const tasksQ = trpc.task.list.useQuery();
+  // Only trust data fetched after mount — the device cache may predate onboarding.
+  const fresh = settingsQ.isFetchedAfterMount && habitsQ.isFetchedAfterMount && tasksQ.isFetchedAfterMount;
+  useEffect(() => {
+    if (pathname !== "/dashboard" || !fresh) return;
+    const s = settingsQ.data, h = habitsQ.data, t = tasksQ.data;
+    if (s && h && t && !s.onboardedAt && h.length === 0 && t.length === 0) router.replace("/welcome");
+  }, [pathname, fresh, settingsQ.data, habitsQ.data, tasksQ.data, router]);
 
   // Remember the desktop rail preference; "[" toggles it.
   useEffect(() => {

@@ -15,6 +15,7 @@ describe("parseQuickAdd", () => {
       tags: ["work"],
       goalQuery: "Promotion",
       points: 3,
+      recurrence: null,
     });
   });
 
@@ -54,6 +55,14 @@ describe("parseQuickAdd", () => {
     expect(r.dueKey).toBe("2026-12-12");
     expect(r.tags).toEqual(["health"]);
     expect(r.title).toBe("Run 5k");
+  });
+
+  it("recurring tasks get a rule and a first due date", () => {
+    const r = parseQuickAdd("Gym every mon and thu #health", TODAY);
+    expect(r.recurrence).toBe("weekly:1,4");
+    expect(r.dueKey).toBe("2026-12-14");
+    expect(r.title).toBe("Gym");
+    expect(parseQuickAdd("Journal daily", TODAY).dueKey).toBe(TODAY);
   });
 
   it("does not eat words that merely contain weekday letters", () => {

@@ -41,6 +41,15 @@ export const userRouter = createTRPCRouter({
     return settings;
   }),
 
+  /** Marks the first-run welcome flow as finished (or skipped). */
+  completeOnboarding: protectedProcedure.mutation(({ ctx }) =>
+    ctx.db.userSettings.upsert({
+      where: { userId: ctx.session.user.id! },
+      update: { onboardedAt: new Date() },
+      create: { userId: ctx.session.user.id!, onboardedAt: new Date() },
+    })
+  ),
+
   /** Full account data export — habits, logs, goals, plans, categories, settings. */
   exportData: protectedProcedure.query(async ({ ctx }) => {
     const userId = ctx.session.user.id!;

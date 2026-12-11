@@ -1,7 +1,8 @@
 "use client";
 
 import { useMemo, useRef, useState } from "react";
-import { CalendarDays, Flag, Hash, Target, Plus, Zap, Star, Loader2 } from "lucide-react";
+import { CalendarDays, Flag, Hash, Target, Plus, Zap, Star, Loader2, Repeat } from "lucide-react";
+import { ruleLabel } from "@/lib/recurrence";
 import { cn } from "@/lib/utils";
 import { localDateKey } from "@/lib/dates";
 import { parseQuickAdd } from "@/lib/quick-add";
@@ -86,7 +87,7 @@ export function QuickAdd({
           )
         )}
       </div>
-      {parsed && (parsed.dueKey || parsed.priority || parsed.tags.length || parsed.goalQuery || parsed.points || parsed.urgent || parsed.important || defaults?.goalId || defaults?.topKey) ? (
+      {parsed && (parsed.dueKey || parsed.priority || parsed.tags.length || parsed.goalQuery || parsed.points || parsed.recurrence || parsed.urgent || parsed.important || defaults?.goalId || defaults?.topKey) ? (
         <div
           className={cn(
             "flex flex-wrap gap-1.5 animate-fade-in",
@@ -96,6 +97,11 @@ export function QuickAdd({
           {due && (
             <Chip className={DUE_TONE[due.tone]}>
               <CalendarDays className="w-3 h-3" /> {due.text}
+            </Chip>
+          )}
+          {parsed.recurrence && (
+            <Chip className="text-cyan-700 bg-cyan-500/10 dark:text-cyan-400">
+              <Repeat className="w-3 h-3" /> {ruleLabel(parsed.recurrence)}
             </Chip>
           )}
           {parsed.priority > 0 && (
@@ -136,4 +142,5 @@ export const QUICK_ADD_HELP = [
   ["#tag", "tag"],
   ["@goal name", "link to a goal"],
   ["~3", "effort points"],
+  ["every mon, daily, monthly", "repeat"],
 ] as const;

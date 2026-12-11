@@ -1,7 +1,8 @@
 "use client";
 
 import { motion } from "framer-motion";
-import { Check, Flag, Star, Target, Timer, Hash } from "lucide-react";
+import { Check, Flag, Star, Target, Timer, Hash, Repeat, ListChecks } from "lucide-react";
+import { ruleLabel } from "@/lib/recurrence";
 import Link from "next/link";
 import { cn } from "@/lib/utils";
 import { localDateKey } from "@/lib/dates";
@@ -36,11 +37,23 @@ export function TaskCheckbox({ done, onClick, label }: { done: boolean; onClick:
 export function TaskMeta({ task, showGoal = true }: { task: TaskItem; showGoal?: boolean }) {
   const todayKey = localDateKey();
   const due = task.status !== "DONE" ? dueLabel(dueKeyOf(task.dueDate), todayKey) : null;
-  const hasAny = due || task.priority > 0 || (showGoal && task.goal) || task.tags.length || task.points != null || task.spentMinutes > 0;
+  const checklist = Array.isArray(task.checklist) ? (task.checklist as { done: boolean }[]) : [];
+  const repeat = ruleLabel(task.recurrence);
+  const hasAny = due || repeat || checklist.length || task.priority > 0 || (showGoal && task.goal) || task.tags.length || task.points != null || task.spentMinutes > 0;
   if (!hasAny) return null;
   return (
     <div className="flex flex-wrap items-center gap-1 mt-1">
       {due && <span className={cn("text-[10px] font-medium px-1.5 py-0.5 rounded-md", DUE_TONE[due.tone])}>{due.text}</span>}
+      {repeat && (
+        <span className="inline-flex items-center gap-0.5 text-[10px] font-medium text-cyan-600 dark:text-cyan-400" title={repeat}>
+          <Repeat className="w-2.5 h-2.5" /> {repeat}
+        </span>
+      )}
+      {checklist.length > 0 && (
+        <span className={cn("inline-flex items-center gap-0.5 text-[10px] font-medium", checklist.every((c) => c.done) ? "text-emerald-600" : "text-muted-foreground")}>
+          <ListChecks className="w-2.5 h-2.5" /> {checklist.filter((c) => c.done).length}/{checklist.length}
+        </span>
+      )}
       {task.priority > 0 && (
         <span className={cn("inline-flex items-center gap-0.5 text-[10px] font-medium", PRIORITIES[task.priority].color)}>
           <Flag className="w-2.5 h-2.5" fill="currentColor" /> {PRIORITIES[task.priority].label}

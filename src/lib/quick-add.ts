@@ -12,8 +12,10 @@
  *   tags      #tag
  *   goal      @goal-name (matched against goal titles by the caller)
  *   points    ~3
+ *   repeat    daily · weekdays · every mon, wed · weekly · monthly · every 3 days
  */
 import { addDaysToKey, dayOfWeekOfKey, type DateKey } from "@/lib/dates";
+import { extractRecurrence, firstOccurrence } from "@/lib/recurrence";
 
 export interface ParsedTask {
   title: string;
@@ -24,6 +26,7 @@ export interface ParsedTask {
   tags: string[];
   goalQuery: string | null;
   points: number | null;
+  recurrence: string | null;
 }
 
 const WEEKDAY_WORDS: Record<string, number> = {
@@ -46,8 +49,12 @@ export function parseQuickAdd(input: string, todayKey: DateKey, weekStartDay = 1
     tags: [],
     goalQuery: null,
     points: null,
+    recurrence: null,
   };
-  let text = ` ${input.trim()} `;
+  // Recurrence first ("every mon" must not be read as a one-off "mon")
+  const rec = extractRecurrence(input, todayKey);
+  out.recurrence = rec.rule;
+  let text = ` ${rec.rest} `;
   const take = (re: RegExp, fn: (m: RegExpMatchArray) => void) => {
     const m = text.match(re);
     if (m) {
@@ -99,6 +106,7 @@ export function parseQuickAdd(input: string, todayKey: DateKey, weekStartDay = 1
     setDue(addDaysToKey(todayKey, (idx - dayOfWeekOfKey(todayKey) + 7) % 7));
   });
 
+  if (out.recurrence && !out.dueKey) out.dueKey = firstOccurrence(out.recurrence, todayKey);
   out.title = text.replace(/\s+/g, " ").trim().replace(/\s+(on|by|due)$/i, "");
   return out;
 }

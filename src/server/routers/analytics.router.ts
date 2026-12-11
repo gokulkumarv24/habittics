@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { createTRPCRouter, protectedProcedure } from "@/server/trpc";
+import { makeScheduler } from "@/server/services/schedule";
 import {
   DATE_KEY_REGEX,
   addDaysToKey,
@@ -35,6 +36,7 @@ export const analyticsRouter = createTRPCRouter({
     .input(z.object({ dateKey: dateKeySchema.optional() }).optional())
     .query(async ({ ctx, input }) => {
       const userId = ctx.session.user.id!;
+      const scheduledFor = await makeScheduler(ctx.db, userId);
       const todayKey = await resolveTodayKey(ctx.db, userId, input?.dateKey);
 
       const allHabits = await ctx.db.habit.findMany({
@@ -47,7 +49,7 @@ export const analyticsRouter = createTRPCRouter({
 
       // Only count habits scheduled for today
       const habits = allHabits.filter((h) =>
-        isScheduledOnKey(h.frequency as Frequency, h.customDays, todayKey)
+        scheduledFor(h, todayKey)
       );
 
       const totalHabits = habits.length;
@@ -96,6 +98,7 @@ export const analyticsRouter = createTRPCRouter({
     .input(z.object({ dateKey: dateKeySchema.optional() }).optional())
     .query(async ({ ctx, input }) => {
       const userId = ctx.session.user.id!;
+      const scheduledFor = await makeScheduler(ctx.db, userId);
       const todayKey = await resolveTodayKey(ctx.db, userId, input?.dateKey);
       const settings = await ctx.db.userSettings.findUnique({ where: { userId } });
       const weekStartKey = startOfWeekKey(todayKey, settings?.weekStartDay ?? 1);
@@ -131,7 +134,7 @@ export const analyticsRouter = createTRPCRouter({
         );
         const scheduledForDay = habits.filter(
           (h) =>
-            isScheduledOnKey(h.frequency as Frequency, h.customDays, key) &&
+            scheduledFor(h, key) &&
             !skippedIds.has(h.id)
         );
         const scheduledIds = new Set(scheduledForDay.map((h) => h.id));
@@ -164,13 +167,14 @@ export const analyticsRouter = createTRPCRouter({
     )
     .query(async ({ ctx, input }) => {
       const userId = ctx.session.user.id!;
+      const scheduledFor = await makeScheduler(ctx.db, userId);
       const habits = await ctx.db.habit.findMany({
         where: {
           userId,
           isArchived: false,
           id: input.habitId || undefined,
         },
-        select: { id: true, frequency: true, customDays: true, createdAt: true },
+        select: { id: true, frequency: true, customDays: true, createdAt: true, startDate: true },
       });
 
       const logs = await ctx.db.habitLog.findMany({
@@ -201,7 +205,7 @@ export const analyticsRouter = createTRPCRouter({
         key = addDaysToKey(key, 1)
       ) {
         for (const habit of habits) {
-          if (!isScheduledOnKey(habit.frequency as Frequency, habit.customDays, key)) continue;
+          if (!scheduledFor(habit, key)) continue;
           scheduledTotal++;
           if (completedByHabit.get(habit.id)?.has(key)) completed++;
         }
@@ -248,12 +252,13 @@ export const analyticsRouter = createTRPCRouter({
     .input(z.object({ dateKey: dateKeySchema.optional() }).optional())
     .query(async ({ ctx, input }) => {
       const userId = ctx.session.user.id!;
+      const scheduledFor = await makeScheduler(ctx.db, userId);
       const todayKey = await resolveTodayKey(ctx.db, userId, input?.dateKey);
       const startKey = addDaysToKey(todayKey, -59); // last 60 days
 
       const habits = await ctx.db.habit.findMany({
         where: { userId, isArchived: false, kind: { not: "QUIT" } },
-        select: { id: true, title: true, frequency: true, customDays: true },
+        select: { id: true, title: true, frequency: true, customDays: true, startDate: true },
       });
       if (habits.length === 0) {
         return { bestDay: null, worstDay: null, habitInsights: [], weekTrend: null };
@@ -287,7 +292,7 @@ export const analyticsRouter = createTRPCRouter({
         const dow = dayOfWeekOfKey(key);
         const isWeekend = dow === 0 || dow === 6;
         for (const habit of habits) {
-          if (!isScheduledOnKey(habit.frequency as Frequency, habit.customDays, key)) continue;
+          if (!scheduledFor(habit, key)) continue;
           const done = completedByHabit.get(habit.id)?.has(key) ?? false;
           dowScheduled[dow]++;
           if (done) dowCompleted[dow]++;
@@ -342,7 +347,7 @@ export const analyticsRouter = createTRPCRouter({
         let done = 0;
         for (let key = from; key <= to; key = addDaysToKey(key, 1)) {
           for (const habit of habits) {
-            if (!isScheduledOnKey(habit.frequency as Frequency, habit.customDays, key)) continue;
+            if (!scheduledFor(habit, key)) continue;
             sched++;
             if (completedByHabit.get(habit.id)?.has(key)) done++;
           }

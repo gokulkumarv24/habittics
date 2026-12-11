@@ -13,7 +13,7 @@ export const trpc = createTRPCReact<AppRouter>();
 
 const CACHE_KEY = "habitflow:query-cache";
 /** Bump when cached data shapes change so stale caches are discarded. */
-const CACHE_BUSTER = "v3";
+const CACHE_BUSTER = "v5";
 
 /** Call on sign-out so the next account on this device starts clean. */
 export function clearPersistedCache() {

@@ -11,6 +11,7 @@ import {
 } from "@/lib/dates";
 import { isScheduledOnKey, type Frequency } from "@/lib/streak";
 import { isPushConfigured, sendPushToUser } from "@/server/services/push";
+import { makeScheduler } from "@/server/services/schedule";
 import { updateStreak } from "@/server/services/habit-log";
 
 const MAX_PARTNERS = 5;
@@ -29,6 +30,7 @@ async function partnerSnapshot(db: DbClient, userId: string) {
     }),
   ]);
   const todayKey = dateKeyInTimezone(settings?.timezone ?? "UTC");
+  const scheduledFor = await makeScheduler(db, userId);
   const weekStart = addDaysToKey(todayKey, -6);
   const logs = await db.habitLog.findMany({
     where: {
@@ -44,7 +46,7 @@ async function partnerSnapshot(db: DbClient, userId: string) {
   for (const h of habits) {
     for (let i = 0; i < 7; i++) {
       const key = addDaysToKey(weekStart, i);
-      if (!isScheduledOnKey(h.frequency as Frequency, h.customDays, key)) continue;
+      if (!scheduledFor(h, key)) continue;
       const log = logs.find((l) => l.habitId === h.id && utcDateToKey(new Date(l.date)) === key);
       if (log?.skipped) continue;
       weekScheduled++;

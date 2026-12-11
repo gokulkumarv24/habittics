@@ -37,7 +37,7 @@ export default function RegisterPage() {
       await signIn("credentials", {
         email: form.email,
         password: form.password,
-        callbackUrl: "/dashboard",
+        callbackUrl: "/welcome",
       });
     } catch {
       setError("Something went wrong");

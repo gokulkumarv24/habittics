@@ -286,6 +286,7 @@ model UserSettings {
   emailNotify  Boolean @default(true)
   pushNotify   Boolean @default(true)
   language     String  @default("en")
+  onboardedAt  DateTime? // set when the first-run welcome flow is finished or skipped
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
@@ -444,6 +445,9 @@ model Task {
   points       Int?       // effort estimate (story points)
   spentMinutes Int        @default(0) // from focus sessions
   tags         String[]   @default([])
+  checklist    Json       @default("[]") // [{ id, text, done }]
+  recurrence   String?    // "daily" | "weekdays" | "weekly:1,3" | "monthly:15" | "every:3"
+  spawnedNextId String?   // next occurrence already created (prevents duplicates)
   order        Float      @default(0)
   completedAt  DateTime?
   createdAt    DateTime   @default(now())

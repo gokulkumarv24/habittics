@@ -8,6 +8,8 @@ import {
   dateKeyToUtcDate,
   type DateKey,
 } from "@/lib/dates";
+import { isValidRule } from "@/lib/recurrence";
+import { spawnNextOccurrence } from "@/server/services/tasks";
 
 const dateKey = z.string().regex(DATE_KEY_REGEX, "Expected yyyy-MM-dd");
 const status = z.enum(["TODO", "DOING", "DONE"]);
@@ -23,6 +25,15 @@ const taskFields = {
   points: z.number().int().min(0).max(100).nullable().optional(),
   tags: z.array(z.string().max(24)).max(10).optional(),
   goalId: z.string().nullable().optional(),
+  recurrence: z
+    .string()
+    .nullable()
+    .optional()
+    .refine((r) => r == null || isValidRule(r), "Invalid repeat rule"),
+  checklist: z
+    .array(z.object({ id: z.string().max(40), text: z.string().trim().min(1).max(300), done: z.boolean() }))
+    .max(50)
+    .optional(),
 };
 
 type DbClient = typeof import("@/server/db/client").db;
@@ -136,6 +147,7 @@ export const taskRouter = createTRPCRouter({
       if (!task) throw new TRPCError({ code: "NOT_FOUND" });
       const becameDone = input.status === "DONE" && task.status !== "DONE";
       const reopened = input.status && input.status !== "DONE" && task.status === "DONE";
+      if (becameDone) await spawnNextOccurrence(ctx.db, task);
       return ctx.db.task.update({
         where: { id: task.id },
         data: {

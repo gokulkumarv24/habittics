@@ -64,7 +64,7 @@ export function useTaskActions() {
         refresh();
         if (done && !opts.silent) {
           toast(`Done: “${task.title}” ✓`, {
-            description: "+5 XP",
+            description: task.recurrence ? "+5 XP · next one is scheduled" : "+5 XP",
             action: { label: "Undo", onClick: () => void moveTask({ ...task, status: "DONE" }, { status: task.status }, { silent: true }) },
           });
         }
@@ -100,6 +100,7 @@ export function useTaskActions() {
           important: p.important || p.priority === 3,
           tags: p.tags,
           points: p.points,
+          recurrence: p.recurrence,
           dueKey: p.dueKey ?? defaults.dueKey ?? null,
           goalId: goal?.id ?? defaults.goalId ?? null,
           status: defaults.status,

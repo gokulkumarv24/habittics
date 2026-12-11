@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { createTRPCRouter, protectedProcedure } from "@/server/trpc";
+import { makeScheduler } from "@/server/services/schedule";
 import {
   DATE_KEY_REGEX,
   addDaysToKey,
@@ -10,6 +11,7 @@ import {
 import { isScheduledOnKey, type Frequency } from "@/lib/streak";
 import { getGardenStats } from "@/server/services/garden";
 import { addHabitMinutes } from "@/server/services/habit-log";
+import { spawnNextOccurrence } from "@/server/services/tasks";
 
 const dateKeySchema = z.string().regex(DATE_KEY_REGEX, "Expected yyyy-MM-dd");
 
@@ -74,6 +76,7 @@ export const checkInRouter = createTRPCRouter({
     .input(z.object({ endKey: dateKeySchema }))
     .query(async ({ ctx, input }) => {
       const userId = ctx.session.user.id!;
+      const scheduledFor = await makeScheduler(ctx.db, userId);
       const startKey = addDaysToKey(input.endKey, -89);
       const range = { gte: dateKeyToUtcDate(startKey), lte: dateKeyToUtcDate(input.endKey) };
 
@@ -101,7 +104,7 @@ export const checkInRouter = createTRPCRouter({
         const withMood: number[] = [];
         const withoutMood: number[] = [];
         for (const [key, mood] of moodByKey) {
-          if (!isScheduledOnKey(habit.frequency as Frequency, habit.customDays, key)) continue;
+          if (!scheduledFor(habit, key)) continue;
           if (skippedKeys.has(key)) continue;
           (doneKeys.has(key) ? withMood : withoutMood).push(mood);
         }
@@ -134,6 +137,7 @@ export const reviewRouter = createTRPCRouter({
     .input(z.object({ weekStartKey: dateKeySchema }))
     .query(async ({ ctx, input }) => {
       const userId = ctx.session.user.id!;
+      const scheduledFor = await makeScheduler(ctx.db, userId);
       const endKey = addDaysToKey(input.weekStartKey, 6);
       const range = {
         gte: dateKeyToUtcDate(input.weekStartKey),
@@ -167,7 +171,7 @@ export const reviewRouter = createTRPCRouter({
           let c = 0;
           for (let i = 0; i < 7; i++) {
             const key = addDaysToKey(input.weekStartKey, i);
-            if (!isScheduledOnKey(h.frequency as Frequency, h.customDays, key)) continue;
+            if (!scheduledFor(h, key)) continue;
             const log = h.logs.find((l) => utcDateToKey(new Date(l.date)) === key);
             if (log?.skipped) continue;
             s++;
@@ -269,6 +273,8 @@ export const focusRouter = createTRPCRouter({
       });
 
       if (input.taskId) {
+        const task = await ctx.db.task.findFirst({ where: { id: input.taskId, userId } });
+        if (task && input.completeTask && task.status !== "DONE") await spawnNextOccurrence(ctx.db, task);
         await ctx.db.task.updateMany({
           where: { id: input.taskId, userId },
           data: {
