@@ -6,7 +6,7 @@ import { useTheme } from "next-themes";
 import { Command } from "cmdk";
 import {
   BarChart3, BookHeart, CalendarDays, Droplet, Flower2, Keyboard, LayoutDashboard, Moon, NotebookPen,
-  Plus, Search, Settings, Sprout, Target, Timer, Users, Coffee, CheckSquare, Columns3, Grid2x2, Rocket,
+  Plus, Search, Settings, Sprout, Target, Timer, Users, Coffee, CheckSquare, Columns3, Grid2x2, Rocket, Lightbulb, MoonStar,
 } from "lucide-react";
 import { trpc } from "@/lib/trpc";
 import { localDateKey } from "@/lib/dates";
@@ -24,6 +24,8 @@ const PAGES = [
   { name: "Tasks", href: "/tasks", icon: CheckSquare, keys: "g t" },
   { name: "Planner", href: "/planner", icon: CalendarDays, keys: "g p" },
   { name: "Goals", href: "/goals", icon: Target, keys: "g o" },
+  { name: "Idea Garden", href: "/ideas", icon: Lightbulb, keys: "g i" },
+  { name: "Daily shutdown", href: "/shutdown", icon: MoonStar, keys: "g x" },
   { name: "Focus timer", href: "/focus", icon: Timer, keys: "g f" },
   { name: "Journal & mood", href: "/journal", icon: BookHeart, keys: "g j" },
   { name: "Greenhouse", href: "/greenhouse", icon: Flower2, keys: "g g" },
@@ -173,6 +175,12 @@ export function CommandPalette() {
             </Command.Item>
             <Command.Item value="new habit plant" onSelect={() => go("/habits/new")} className={item}>
               <Plus className="w-4 h-4" /> Plant a new habit <Kbd>N</Kbd>
+            </Command.Item>
+            <Command.Item value="capture idea brainstorm creative" onSelect={() => go("/ideas")} className={item}>
+              <Lightbulb className="w-4 h-4" /> Capture an idea
+            </Command.Item>
+            <Command.Item value="shutdown end of day plan tomorrow review" onSelect={() => go("/shutdown")} className={item}>
+              <MoonStar className="w-4 h-4" /> Daily shutdown — plan tomorrow
             </Command.Item>
             <Command.Item value="new goal" onSelect={() => go("/goals/new")} className={item}>
               <Target className="w-4 h-4" /> Create a goal

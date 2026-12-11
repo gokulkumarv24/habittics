@@ -12,6 +12,7 @@ import { haptic } from "@/lib/haptics";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { elapsedMinutes, formatClock, remainingNow, useFocusStore } from "@/components/focus/focus-store";
+import { AmbientSounds } from "@/components/focus/ambient-sounds";
 
 const FOCUS_PRESETS = [15, 25, 45, 60];
 const BREAK_PRESETS = [5, 10, 15];
@@ -318,6 +319,7 @@ function FocusInner() {
         </Card>
 
         <div className="lg:col-span-2 space-y-6">
+          <AmbientSounds />
           <Card>
             <CardContent className="p-5 grid grid-cols-2 gap-4 text-center">
               <div>

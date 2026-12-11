@@ -112,6 +112,7 @@ export const habitRouter = createTRPCRouter({
         kind: z.enum(["BUILD", "QUIT", "TIMER"]).default("BUILD"),
         plantSpecies: z.string().default("sprout"),
         stackAfterId: z.string().optional(),
+        cue: z.string().trim().max(120).optional(),
       })
     )
     .mutation(async ({ ctx, input }) => {
@@ -156,6 +157,7 @@ export const habitRouter = createTRPCRouter({
         kind: z.enum(["BUILD", "QUIT", "TIMER"]).optional(),
         plantSpecies: z.string().optional(),
         stackAfterId: z.string().nullable().optional(),
+        cue: z.string().trim().max(120).nullable().optional(),
       })
     )
     .mutation(async ({ ctx, input }) => {

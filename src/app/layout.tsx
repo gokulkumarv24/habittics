@@ -3,6 +3,7 @@ import { DM_Sans, Instrument_Serif, JetBrains_Mono } from "next/font/google";
 import "./globals.css";
 import { Providers } from "@/components/providers";
 import { ViewTransitions } from "next-view-transitions";
+import { ACCENT_BOOT_SCRIPT } from "@/lib/accent";
 
 const dmSans = DM_Sans({
   subsets: ["latin"],
@@ -59,6 +60,9 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   return (
     <ViewTransitions>
     <html lang="en" suppressHydrationWarning className={`${dmSans.variable} ${instrumentSerif.variable} ${jetbrainsMono.variable}`}>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: ACCENT_BOOT_SCRIPT }} />
+      </head>
       <body className="overscroll-none">
         <Providers>{children}</Providers>
       </body>

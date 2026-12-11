@@ -37,6 +37,12 @@ enum HabitKind {
   TIMER // spend N minutes — logged via the focus timer
 }
 
+enum IdeaStage {
+  SEED   // raw capture
+  SPROUT // exploring it
+  BLOOM  // acted on / shipped
+}
+
 enum TaskStatus {
   TODO
   DOING
@@ -72,6 +78,7 @@ model User {
   settings      UserSettings?
   checkIns      DailyCheckIn[]
   tasks         Task[]
+  ideas         Idea[]
   reviews       WeeklyReview[]
   focusSessions FocusSession[]
   pushSubscriptions PushSubscription[]
@@ -151,6 +158,7 @@ model Habit {
   kind         HabitKind      @default(BUILD)
   plantSpecies String         @default("sprout")
   stackAfterId String?        // habit stacking: "after <stackAfter>, do this"
+  cue          String?        // implementation intention: "after coffee, in the kitchen"
   frequency    HabitFrequency @default(DAILY)
   customDays   Int[]          @default([])
   targetPerDay Int            @default(1)
@@ -460,4 +468,28 @@ model Task {
   @@index([userId, dueDate])
   @@index([goalId])
   @@map("tasks")
+}
+
+// ============== IDEAS (creative capture) ==============
+
+model Idea {
+  id        String    @id @default(cuid())
+  userId    String
+  title     String
+  body      String?
+  tags      String[]  @default([])
+  color     String    @default("#facc15")
+  stage     IdeaStage @default(SEED)
+  pinned    Boolean   @default(false)
+  sourceUrl String?   // when shared in from another app
+  taskId    String?   // set when turned into a task
+  goalId    String?   // set when turned into a goal
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, stage])
+  @@index([userId, createdAt])
+  @@map("ideas")
 }

@@ -662,3 +662,14 @@
 @media (prefers-reduced-motion: reduce) {
   ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none !important; }
 }
+
+/* ============== v6: personal accent colours ============== */
+/* html[...] outranks the time-of-day [data-period] tints; "garden" = default (no attribute). */
+html[data-accent="ocean"] { --primary: 201 96% 39%; --ring: 201 96% 39%; }
+html.dark[data-accent="ocean"] { --primary: 199 89% 60%; --ring: 199 89% 60%; }
+html[data-accent="sunset"] { --primary: 21 90% 48%; --ring: 21 90% 48%; }
+html.dark[data-accent="sunset"] { --primary: 27 96% 61%; --ring: 27 96% 61%; }
+html[data-accent="lavender"] { --primary: 262 83% 58%; --ring: 262 83% 58%; }
+html.dark[data-accent="lavender"] { --primary: 263 85% 72%; --ring: 263 85% 72%; }
+html[data-accent="rose"] { --primary: 347 77% 50%; --ring: 347 77% 50%; }
+html.dark[data-accent="rose"] { --primary: 351 89% 66%; --ring: 351 89% 66%; }

@@ -1,5 +1,5 @@
 /* HabitFlow service worker — offline shell, Web Push, notification actions, update flow. */
-const VERSION = "v4";
+const VERSION = "v5";
 const STATIC_CACHE = `habitflow-static-${VERSION}`;
 const PAGE_CACHE = `habitflow-pages-${VERSION}`;
 const PRECACHE = [
@@ -9,7 +9,7 @@ const PRECACHE = [
   "/icons/icon-512.png",
   "/icons/badge-96.png",
 ];
-const APP_ROUTES = ["/dashboard", "/tasks", "/habits", "/planner", "/goals", "/analytics", "/focus", "/journal"];
+const APP_ROUTES = ["/dashboard", "/tasks", "/ideas", "/habits", "/planner", "/goals", "/analytics", "/focus", "/journal"];
 
 self.addEventListener("install", (event) => {
   event.waitUntil(

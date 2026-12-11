@@ -11,6 +11,7 @@ import { useTheme } from "next-themes";
 import { Download } from "lucide-react";
 import { PushSettings } from "@/components/settings/push-settings";
 import { ImportData } from "@/components/settings/import-data";
+import { AccentPicker } from "@/components/settings/appearance";
 
 function downloadFile(filename: string, content: string, mime: string) {
   const blob = new Blob([content], { type: mime });
@@ -166,6 +167,8 @@ export default function SettingsPage() {
               <option value="dark">Dark</option>
             </select>
           </div>
+
+          <AccentPicker />
 
           <div className="space-y-2">
             <Label>Timezone</Label>

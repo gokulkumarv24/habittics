@@ -42,7 +42,7 @@ export function QuickAddDialog() {
             haptic("tap");
             setOpen(true);
           }}
-          className="lg:hidden fixed z-40 right-4 w-14 h-14 rounded-2xl bg-gradient-to-br from-emerald-500 to-green-600 text-white shadow-lg shadow-emerald-500/30 flex items-center justify-center active:scale-90 transition-transform"
+          className="lg:hidden fixed z-40 right-4 w-14 h-14 rounded-2xl bg-gradient-to-br from-primary to-primary/80 text-primary-foreground shadow-lg shadow-primary/30 flex items-center justify-center active:scale-90 transition-transform"
           style={{ bottom: "calc(env(safe-area-inset-bottom) + 6.25rem)" }}
           aria-label="Quick add task"
         >

@@ -16,6 +16,8 @@ import { GardenWeather } from "@/components/dashboard/garden-weather";
 import { MoodCheckIn } from "@/components/dashboard/mood-checkin";
 import { ReviewBanner } from "@/components/dashboard/review-banner";
 import { TodayFocus } from "@/components/dashboard/today-focus";
+import { ShutdownBanner } from "@/components/dashboard/shutdown-banner";
+import { PromptCard } from "@/components/creative/prompt-card";
 import { getGreeting, cn } from "@/lib/utils";
 import { trpc } from "@/lib/trpc";
 import { Plant } from "@/components/garden/plant";
@@ -121,6 +123,7 @@ export default function DashboardPage() {
       </section>
 
       <ReviewBanner />
+      <ShutdownBanner />
 
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
         {/* Main column */}
@@ -147,6 +150,7 @@ export default function DashboardPage() {
             <MoodCheckIn />
           </div>
           <ActiveGoals />
+          <PromptCard />
         </aside>
       </div>
     </div>

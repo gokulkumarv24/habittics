@@ -8,6 +8,7 @@ import { dayPlanRouter } from "@/server/routers/dayplan.router";
 import { notificationRouter } from "@/server/routers/notification.router";
 import { checkInRouter, focusRouter, gardenRouter, reviewRouter } from "@/server/routers/wellbeing.router";
 import { taskRouter } from "@/server/routers/task.router";
+import { ideaRouter } from "@/server/routers/idea.router";
 import { importRouter, partnerRouter, pushRouter } from "@/server/routers/social.router";
 
 export const appRouter = createTRPCRouter({
@@ -26,6 +27,7 @@ export const appRouter = createTRPCRouter({
   push: pushRouter,
   importer: importRouter,
   task: taskRouter,
+  idea: ideaRouter,
 });
 
 export type AppRouter = typeof appRouter;

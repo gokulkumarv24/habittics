@@ -9,6 +9,7 @@ import { addDaysToKey, dateKeyToUtcDate, localDateKey, utcDateToKey } from "@/li
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { MoodCheckIn, MOODS } from "@/components/dashboard/mood-checkin";
 import { CardSkeleton } from "@/components/ui/skeleton";
+import { PromptCard } from "@/components/creative/prompt-card";
 
 export default function JournalPage() {
   const todayKey = localDateKey();
@@ -33,6 +34,8 @@ export default function JournalPage() {
         </h1>
         <p className="text-muted-foreground">A daily check-in reveals which habits actually make you feel better.</p>
       </div>
+
+      <PromptCard />
 
       <div className="grid lg:grid-cols-5 gap-6">
         <div className="lg:col-span-2">

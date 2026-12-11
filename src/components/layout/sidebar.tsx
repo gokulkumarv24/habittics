@@ -5,7 +5,7 @@ import { usePathname } from "next/navigation";
 import { motion } from "framer-motion";
 import {
   LayoutDashboard, Sprout, Target, BarChart3, Settings, Calendar, TrendingUp, Flower2, CalendarDays, X,
-  Leaf, Timer, BookHeart, NotebookPen, Users, Search, CheckSquare, PanelLeftClose, PanelLeftOpen, Plus,
+  Leaf, Timer, BookHeart, NotebookPen, Users, Search, CheckSquare, PanelLeftClose, PanelLeftOpen, Plus, Lightbulb,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { trpc } from "@/lib/trpc";
@@ -30,6 +30,7 @@ const SECTIONS: { title: string; items: NavItem[] }[] = [
     items: [
       { name: "Habits", href: "/habits", icon: Sprout, color: "text-green-500", bg: "bg-green-500/10" },
       { name: "Goals", href: "/goals", icon: Target, color: "text-amber-500", bg: "bg-amber-500/10" },
+      { name: "Ideas", href: "/ideas", icon: Lightbulb, color: "text-yellow-500", bg: "bg-yellow-500/10" },
       { name: "Journal", href: "/journal", icon: BookHeart, color: "text-rose-500", bg: "bg-rose-500/10" },
       { name: "Review", href: "/review", icon: NotebookPen, color: "text-violet-500", bg: "bg-violet-500/10" },
     ],
@@ -107,7 +108,7 @@ export function Sidebar({
               openQuickAdd();
             }}
             className={cn(
-              "w-full flex items-center gap-2 rounded-xl bg-gradient-to-r from-emerald-500 to-green-600 text-white text-sm font-semibold shadow-md shadow-emerald-500/20 hover:shadow-emerald-500/40 hover:-translate-y-px transition-all",
+              "w-full flex items-center gap-2 rounded-xl bg-gradient-to-r from-primary to-primary/80 text-primary-foreground text-sm font-semibold shadow-md shadow-primary/25 hover:shadow-primary/40 hover:-translate-y-px transition-all",
               rail ? "lg:justify-center lg:h-10 px-3 py-2.5" : "px-3 py-2.5"
             )}
             title="Quick add task (Q)"

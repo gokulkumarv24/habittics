@@ -5,7 +5,7 @@ import { trpc } from "@/lib/trpc";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
-import { ArrowLeft, Sprout, Calendar, Target, Pencil, Link2, Timer, ShieldCheck, Play } from "lucide-react";
+import { ArrowLeft, Sprout, Calendar, Target, Pencil, Link2, Timer, ShieldCheck, Play, MapPin } from "lucide-react";
 import { Link } from "next-view-transitions";
 import { cn } from "@/lib/utils";
 import { addDaysToKey, localDateKey, utcDateToKey } from "@/lib/dates";
@@ -91,6 +91,12 @@ export default function HabitDetailPage() {
             {habit.title}
           </h1>
           {habit.description && <p className="text-muted-foreground text-sm">{habit.description}</p>}
+          {habit.cue && (
+            <p className="text-sm text-primary mt-1 flex items-center gap-1.5">
+              <MapPin className="w-3.5 h-3.5" /> {habit.kind === "QUIT" ? "When the urge hits: " : "Plan: "}
+              {habit.cue}
+            </p>
+          )}
           <div className="flex flex-wrap gap-1.5 mt-2">
             <span className="text-[11px] px-2 py-0.5 rounded-full bg-muted text-muted-foreground">
               {species.name} · {getGrowthLabel(streak)}

@@ -234,6 +234,17 @@ export const taskRouter = createTRPCRouter({
       };
     }),
 
+  /** Bulk-reschedule specific tasks to a day (daily shutdown: "move to tomorrow"). */
+  reschedule: protectedProcedure
+    .input(z.object({ ids: z.array(z.string()).min(1).max(100), toKey: dateKey }))
+    .mutation(async ({ ctx, input }) => {
+      const res = await ctx.db.task.updateMany({
+        where: { id: { in: input.ids }, userId: ctx.session.user.id!, status: { not: "DONE" } },
+        data: { dueDate: dateKeyToUtcDate(input.toKey) },
+      });
+      return { moved: res.count };
+    }),
+
   /** Move unfinished tasks from one week to the same weekday next week (or a given day). */
   carryOver: protectedProcedure
     .input(z.object({ weekStartKey: dateKey, toKey: dateKey }))

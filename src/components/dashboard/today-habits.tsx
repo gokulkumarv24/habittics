@@ -2,7 +2,7 @@
 
 import { trpc } from "@/lib/trpc";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Coffee, Droplet, Link2, Play, ShieldCheck, Undo2 } from "lucide-react";
+import { Coffee, Droplet, Link2, Play, ShieldCheck, Undo2, MapPin } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Plant, getGrowthLabel } from "@/components/garden/plant";
 import { useState, useRef, useCallback, useMemo, useEffect } from "react";
@@ -194,6 +194,11 @@ function HabitRow({
               <span className="text-amber-600 dark:text-amber-400">Resting today — streak is safe</span>
             ) : (
               streak > 0 && <span>{streak}d · {getGrowthLabel(streak)}</span>
+            )}
+            {habit.cue && statusOf(habit) === "none" && (
+              <span className="inline-flex items-center gap-0.5 text-primary/80 truncate max-w-[220px]" title={habit.cue}>
+                <MapPin className="w-3 h-3 shrink-0" /> {habit.cue}
+              </span>
             )}
             {habit.stackAfter && (
               <span className="inline-flex items-center gap-0.5 text-muted-foreground/80">

@@ -6,7 +6,7 @@ import { trpc } from "@/lib/trpc";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Clock, Lock, Link2, Sprout, ShieldCheck, Timer } from "lucide-react";
+import { Clock, Lock, Link2, Sprout, ShieldCheck, Timer, MapPin } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { SPECIES } from "@/lib/garden";
 import { Plant } from "@/components/garden/plant";
@@ -24,6 +24,7 @@ export interface HabitFormValues {
   kind: HabitKind;
   plantSpecies: string;
   stackAfterId: string;
+  cue: string;
   frequency: Frequency;
   customDays: number[];
   targetPerDay: number;
@@ -40,6 +41,7 @@ export const EMPTY_HABIT: HabitFormValues = {
   kind: "BUILD",
   plantSpecies: "sprout",
   stackAfterId: "",
+  cue: "",
   frequency: "DAILY",
   customDays: [],
   targetPerDay: 1,
@@ -154,6 +156,25 @@ export function HabitForm({
           maxLength={500}
           className="h-11 rounded-xl"
         />
+      </div>
+
+      {/* Implementation intention — the best-evidenced way to make a habit stick */}
+      <div className="space-y-2 rounded-xl border border-primary/20 bg-primary/[0.03] p-3">
+        <Label htmlFor="cue" className="flex items-center gap-2">
+          <MapPin className="w-4 h-4 text-primary" />
+          {form.kind === "QUIT" ? "When the urge hits, I will…" : "When & where will you do it?"}
+        </Label>
+        <Input
+          id="cue"
+          placeholder={form.kind === "QUIT" ? "e.g. take 5 deep breaths and drink water" : "e.g. after my morning coffee, at the kitchen table"}
+          value={form.cue}
+          onChange={(e) => set({ cue: e.target.value })}
+          maxLength={120}
+          className="h-11 rounded-xl bg-background"
+        />
+        <p className="text-[11px] text-muted-foreground">
+          People who plan exactly when and where are far more likely to follow through. We&apos;ll show this on the habit.
+        </p>
       </div>
 
       {form.kind !== "QUIT" && (
@@ -385,5 +406,6 @@ export function toHabitPayload(form: HabitFormValues) {
     scheduledTime: form.kind === "QUIT" ? undefined : form.scheduledTime || undefined,
     categoryId: form.categoryId || undefined,
     stackAfterId: form.kind === "QUIT" ? undefined : form.stackAfterId || undefined,
+    cue: form.cue.trim() || undefined,
   };
 }
