@@ -29,6 +29,7 @@ export default function EditHabitPage() {
         plantSpecies: habit.plantSpecies,
         stackAfterId: habit.stackAfterId ?? "",
         cue: habit.cue ?? "",
+        archetype: habit.archetype ?? "",
         frequency: habit.frequency,
         customDays: habit.customDays,
         targetPerDay: habit.targetPerDay,
@@ -80,6 +81,7 @@ export default function EditHabitPage() {
                   categoryId: p.categoryId ?? null,
                   stackAfterId: p.stackAfterId ?? null,
                   cue: p.cue ?? null,
+                  archetype: p.archetype ?? null,
                 });
               }}
               submitLabel="Save changes"

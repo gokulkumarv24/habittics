@@ -79,6 +79,8 @@ model User {
   checkIns      DailyCheckIn[]
   tasks         Task[]
   ideas         Idea[]
+  characters    Character[]
+  planTemplates PlanTemplate[]
   reviews       WeeklyReview[]
   focusSessions FocusSession[]
   pushSubscriptions PushSubscription[]
@@ -159,6 +161,7 @@ model Habit {
   plantSpecies String         @default("sprout")
   stackAfterId String?        // habit stacking: "after <stackAfter>, do this"
   cue          String?        // implementation intention: "after coffee, in the kitchen"
+  archetype    String?        // which character this habit builds (see src/lib/characters.ts)
   frequency    HabitFrequency @default(DAILY)
   customDays   Int[]          @default([])
   targetPerDay Int            @default(1)
@@ -233,6 +236,7 @@ model Goal {
   currentValue Float      @default(0)
   unit         String?
   color        String     @default("#8b5cf6")
+  archetype    String?    // which character this goal builds
   createdAt    DateTime   @default(now())
   updatedAt    DateTime   @updatedAt
 
@@ -330,6 +334,7 @@ model DayPlanItem {
   completedAt DateTime?
   priority    Int       @default(0) // 0=normal, 1=high, 2=urgent
   color       String    @default("#10b981")
+  taskId      String?   // scheduled from a task — completing the block completes the task
   order       Int       @default(0)
   createdAt   DateTime  @default(now())
 
@@ -492,4 +497,37 @@ model Idea {
   @@index([userId, stage])
   @@index([userId, createdAt])
   @@map("ideas")
+}
+
+// ============== CHARACTERS (identity-based progression) ==============
+
+model Character {
+  id          String    @id @default(cuid())
+  userId      String
+  archetype   String    // athlete | scholar | creator | sage | builder | guardian | connector
+  name        String?   // optional nickname
+  startedAt   DateTime  @default(now()) // XP counts activity from here
+  collectedAt DateTime? // reached Master and moved to the Hall of Heroes
+  finalXp     Int?
+  createdAt   DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, collectedAt])
+  @@map("characters")
+}
+
+// ============== PLANNER TEMPLATES ==============
+
+model PlanTemplate {
+  id        String   @id @default(cuid())
+  userId    String
+  name      String
+  items     Json     // [{ title, startTime?, endTime?, priority, color }]
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("plan_templates")
 }

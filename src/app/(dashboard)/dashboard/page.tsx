@@ -18,6 +18,7 @@ import { ReviewBanner } from "@/components/dashboard/review-banner";
 import { TodayFocus } from "@/components/dashboard/today-focus";
 import { ShutdownBanner } from "@/components/dashboard/shutdown-banner";
 import { PromptCard } from "@/components/creative/prompt-card";
+import { CharacterCard } from "@/components/character/character-card";
 import { getGreeting, cn } from "@/lib/utils";
 import { trpc } from "@/lib/trpc";
 import { Plant } from "@/components/garden/plant";
@@ -149,6 +150,7 @@ export default function DashboardPage() {
           <div className="hidden xl:block">
             <MoodCheckIn />
           </div>
+          <CharacterCard />
           <ActiveGoals />
           <PromptCard />
         </aside>

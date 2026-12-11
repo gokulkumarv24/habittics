@@ -9,6 +9,8 @@ import { Label } from "@/components/ui/label";
 import { Clock, Lock, Link2, Sprout, ShieldCheck, Timer, MapPin } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { SPECIES } from "@/lib/garden";
+import { ARCHETYPES, suggestArchetype } from "@/lib/characters";
+import { CharacterAvatar } from "@/components/character/character-avatar";
 import { Plant } from "@/components/garden/plant";
 import { localDateKey } from "@/lib/dates";
 
@@ -25,6 +27,7 @@ export interface HabitFormValues {
   plantSpecies: string;
   stackAfterId: string;
   cue: string;
+  archetype: string;
   frequency: Frequency;
   customDays: number[];
   targetPerDay: number;
@@ -42,6 +45,7 @@ export const EMPTY_HABIT: HabitFormValues = {
   plantSpecies: "sprout",
   stackAfterId: "",
   cue: "",
+  archetype: "",
   frequency: "DAILY",
   customDays: [],
   targetPerDay: 1,
@@ -305,6 +309,34 @@ export function HabitForm({
         )}
       </div>
 
+      {/* Character link */}
+      <div className="space-y-2">
+        <Label>This habit builds…</Label>
+        <div className="flex gap-2 overflow-x-auto pb-1">
+          {[{ id: "", name: "No character" }, ...ARCHETYPES].map((a) => {
+            const suggested = a.id && !form.archetype && suggestArchetype(form.title, form.kind) === a.id;
+            return (
+              <button
+                key={a.id || "none"}
+                type="button"
+                onClick={() => set({ archetype: a.id })}
+                className={cn(
+                  "relative shrink-0 w-20 p-1.5 rounded-xl border flex flex-col items-center transition-all",
+                  form.archetype === a.id ? "border-primary bg-primary/5 ring-1 ring-primary/30" : "hover:bg-muted",
+                  suggested && "border-dashed border-primary/60"
+                )}
+                title={suggested ? "Suggested from the title" : undefined}
+              >
+                <div className="w-10 h-10">{a.id ? <CharacterAvatar archetype={a.id} stage={2} animated={false} /> : <span className="flex items-center justify-center h-full text-lg text-muted-foreground">—</span>}</div>
+                <span className="text-[10px] font-medium truncate w-full text-center">{a.name.replace("The ", "")}</span>
+                {suggested && <span className="absolute -top-1.5 -right-1 text-[9px] px-1 rounded bg-primary text-primary-foreground">tip</span>}
+              </button>
+            );
+          })}
+        </div>
+        <p className="text-[11px] text-muted-foreground">Completing it gives that character XP on the Character page.</p>
+      </div>
+
       {/* Species */}
       <div className="space-y-2">
         <div className="flex items-center justify-between">
@@ -407,5 +439,6 @@ export function toHabitPayload(form: HabitFormValues) {
     categoryId: form.categoryId || undefined,
     stackAfterId: form.kind === "QUIT" ? undefined : form.stackAfterId || undefined,
     cue: form.cue.trim() || undefined,
+    archetype: form.archetype || undefined,
   };
 }

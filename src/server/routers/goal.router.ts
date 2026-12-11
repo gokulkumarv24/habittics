@@ -1,6 +1,9 @@
 import { z } from "zod";
 import { TRPCError } from "@trpc/server";
 import { createTRPCRouter, protectedProcedure } from "@/server/trpc";
+import { ARCHETYPES } from "@/lib/characters";
+
+const ARCHETYPE_IDS: string[] = ARCHETYPES.map((a) => a.id);
 
 export const goalRouter = createTRPCRouter({
   getAll: protectedProcedure
@@ -72,6 +75,7 @@ export const goalRouter = createTRPCRouter({
         categoryId: z.string().optional(),
         parentGoalId: z.string().optional(),
         linkedHabitId: z.string().optional(),
+        archetype: z.string().max(20).optional().refine((v) => !v || ARCHETYPE_IDS.includes(v), "Unknown character"),
         actions: z
           .array(z.object({ title: z.string(), dueDate: z.date().optional() }))
           .optional(),

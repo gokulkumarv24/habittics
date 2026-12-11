@@ -14,6 +14,7 @@ import { ReminderScheduler } from "@/components/providers/reminder-scheduler";
 import { PwaProvider } from "@/components/pwa/pwa-provider";
 import { FocusTicker } from "@/components/focus/focus-ticker";
 import { LevelWatcher } from "@/components/garden/level-watcher";
+import { BadgeWatcher } from "@/components/character/badge-watcher";
 import { QuickAddDialog } from "@/components/tasks/quick-add-dialog";
 import { PageSkeleton } from "@/components/ui/skeleton";
 
@@ -90,6 +91,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
       <PullToRefresh />
       <FocusTicker />
       <LevelWatcher />
+      <BadgeWatcher />
       <ReminderScheduler />
       <PwaProvider />
     </div>

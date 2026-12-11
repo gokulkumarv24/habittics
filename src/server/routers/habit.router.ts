@@ -1,6 +1,9 @@
 import { z } from "zod";
 import { TRPCError } from "@trpc/server";
 import { createTRPCRouter, protectedProcedure } from "@/server/trpc";
+import { ARCHETYPES } from "@/lib/characters";
+
+const ARCHETYPE_IDS: string[] = ARCHETYPES.map((a) => a.id);
 import {
   DATE_KEY_REGEX,
   dateKeyToUtcDate,
@@ -113,6 +116,7 @@ export const habitRouter = createTRPCRouter({
         plantSpecies: z.string().default("sprout"),
         stackAfterId: z.string().optional(),
         cue: z.string().trim().max(120).optional(),
+        archetype: z.string().max(20).optional().refine((v) => !v || ARCHETYPE_IDS.includes(v), "Unknown character"),
       })
     )
     .mutation(async ({ ctx, input }) => {
@@ -158,6 +162,7 @@ export const habitRouter = createTRPCRouter({
         plantSpecies: z.string().optional(),
         stackAfterId: z.string().nullable().optional(),
         cue: z.string().trim().max(120).nullable().optional(),
+        archetype: z.string().max(20).nullable().optional().refine((v) => !v || ARCHETYPE_IDS.includes(v), "Unknown character"),
       })
     )
     .mutation(async ({ ctx, input }) => {
