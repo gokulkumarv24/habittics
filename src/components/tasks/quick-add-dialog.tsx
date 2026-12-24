@@ -31,7 +31,7 @@ export function QuickAddDialog() {
     };
   }, []);
 
-  const hideFab = pathname === "/focus" || pathname.startsWith("/habits/new") || pathname.endsWith("/edit");
+  const hideFab = pathname === "/focus" || pathname === "/island" || pathname.startsWith("/habits/new") || pathname.endsWith("/edit");
 
   return (
     <>

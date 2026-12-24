@@ -3,6 +3,7 @@
 import { trpc } from "@/lib/trpc";
 import { localDateKey } from "@/lib/dates";
 import { cn } from "@/lib/utils";
+import { weekConsistency } from "@/lib/island";
 import { Plant } from "@/components/garden/plant";
 
 type Weather = "sunny" | "partly" | "cloudy" | "rainy" | "fresh";
@@ -28,13 +29,9 @@ export function GardenWeather() {
   const { data: week } = trpc.analytics.getWeeklyStats.useQuery({ dateKey: localDateKey() });
   if (!week) return <div className="h-[88px] rounded-2xl shimmer" />;
 
-  // Today only counts once something is watered — an unfinished morning isn't a "storm".
-  const today = localDateKey();
-  const elapsed = week.filter((d) => d.total > 0 && (d.dateKey < today || (d.dateKey === today && d.completed > 0)));
-  const total = elapsed.reduce((a, d) => a + d.total, 0);
-  const done = elapsed.reduce((a, d) => a + d.completed, 0);
-  const rate = total ? Math.round((done / total) * 100) : 0;
-  const w = weatherFor(rate, total > 0);
+  const consistency = weekConsistency(week, localDateKey());
+  const rate = consistency ?? 0;
+  const w = weatherFor(rate, consistency !== null);
 
   return (
     <div

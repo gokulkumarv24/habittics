@@ -6,7 +6,7 @@ import { usePathname } from "next/navigation";
 import { AnimatePresence, motion } from "framer-motion";
 import {
   LayoutDashboard, Sprout, Target, BarChart3, CalendarDays, Grid2x2, Timer, BookHeart,
-  Flower2, NotebookPen, Users, Settings, Search, X, CheckSquare, Lightbulb, Moon, Swords,
+  Flower2, NotebookPen, Users, Settings, Search, X, CheckSquare, Lightbulb, Moon, Swords, Palmtree,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { haptic } from "@/lib/haptics";
@@ -20,6 +20,7 @@ const mobileNav = [
 ];
 
 const more = [
+  { name: "Island", href: "/island", icon: Palmtree, color: "text-teal-500 bg-teal-500/10" },
   { name: "Character", href: "/character", icon: Swords, color: "text-violet-500 bg-violet-500/10" },
   { name: "Focus", href: "/focus", icon: Timer, color: "text-cyan-500 bg-cyan-500/10" },
   { name: "Goals", href: "/goals", icon: Target, color: "text-amber-500 bg-amber-500/10" },

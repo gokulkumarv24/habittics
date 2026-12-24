@@ -6,7 +6,7 @@ import { useTheme } from "next-themes";
 import { Command } from "cmdk";
 import {
   BarChart3, BookHeart, CalendarDays, Droplet, Flower2, Keyboard, LayoutDashboard, Moon, NotebookPen,
-  Plus, Search, Settings, Sprout, Target, Timer, Users, Coffee, CheckSquare, Columns3, Grid2x2, Rocket, Lightbulb, MoonStar, Swords,
+  Plus, Search, Settings, Sprout, Target, Timer, Users, Coffee, CheckSquare, Columns3, Grid2x2, Rocket, Lightbulb, MoonStar, Swords, Palmtree,
 } from "lucide-react";
 import { trpc } from "@/lib/trpc";
 import { localDateKey } from "@/lib/dates";
@@ -28,6 +28,7 @@ const PAGES = [
   { name: "Daily shutdown", href: "/shutdown", icon: MoonStar, keys: "g x" },
   { name: "Focus timer", href: "/focus", icon: Timer, keys: "g f" },
   { name: "Journal & mood", href: "/journal", icon: BookHeart, keys: "g j" },
+  { name: "Habit Island (3D)", href: "/island", icon: Palmtree, keys: "g l" },
   { name: "Character & badges", href: "/character", icon: Swords, keys: "g c" },
   { name: "Greenhouse", href: "/greenhouse", icon: Flower2, keys: "g g" },
   { name: "Weekly review", href: "/review", icon: NotebookPen, keys: "g r" },

@@ -5,7 +5,7 @@ import { usePathname } from "next/navigation";
 import { motion } from "framer-motion";
 import {
   LayoutDashboard, Sprout, Target, BarChart3, Settings, Calendar, TrendingUp, Flower2, CalendarDays, X,
-  Leaf, Timer, BookHeart, NotebookPen, Users, Search, CheckSquare, PanelLeftClose, PanelLeftOpen, Plus, Lightbulb, Swords,
+  Leaf, Timer, BookHeart, NotebookPen, Users, Search, CheckSquare, PanelLeftClose, PanelLeftOpen, Plus, Lightbulb, Swords, Palmtree,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { trpc } from "@/lib/trpc";
@@ -38,6 +38,7 @@ const SECTIONS: { title: string; items: NavItem[] }[] = [
   {
     title: "You",
     items: [
+      { name: "Island", href: "/island", icon: Palmtree, color: "text-teal-500", bg: "bg-teal-500/10" },
       { name: "Character", href: "/character", icon: Swords, color: "text-violet-500", bg: "bg-violet-500/10" },
       { name: "Greenhouse", href: "/greenhouse", icon: Flower2, color: "text-emerald-600", bg: "bg-emerald-600/10" },
       { name: "Partners", href: "/partners", icon: Users, color: "text-sky-600", bg: "bg-sky-600/10" },
