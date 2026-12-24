@@ -1,5 +1,11 @@
 import { z } from "zod";
+import { TRPCError } from "@trpc/server";
 import { createTRPCRouter, protectedProcedure } from "@/server/trpc";
+import { updateStreak } from "@/server/services/habit-log";
+import { preserveVacation, userTodayKey, vacationOf } from "@/server/services/habit-view";
+import { addDaysToKey, DATE_KEY_REGEX, dateKeyToUtcDate } from "@/lib/dates";
+
+const dateKeySchema = z.string().regex(DATE_KEY_REGEX, "Expected yyyy-MM-dd");
 
 export const userRouter = createTRPCRouter({
   getProfile: protectedProcedure.query(async ({ ctx }) => {
@@ -108,13 +114,43 @@ export const userRouter = createTRPCRouter({
         emailNotify: z.boolean().optional(),
         pushNotify: z.boolean().optional(),
         language: z.string().optional(),
+        /** Vacation mode: scheduled days inside [start, until] are forgiven. */
+        vacationStart: dateKeySchema.nullable().optional(),
+        vacationUntil: dateKeySchema.nullable().optional(),
       })
     )
     .mutation(async ({ ctx, input }) => {
-      return ctx.db.userSettings.upsert({
-        where: { userId: ctx.session.user.id! },
-        update: input,
-        create: { userId: ctx.session.user.id!, ...input },
+      const { vacationStart, vacationUntil, ...rest } = input;
+      const vacationData = {
+        ...(vacationStart !== undefined && {
+          vacationStart: vacationStart ? dateKeyToUtcDate(vacationStart) : null,
+        }),
+        ...(vacationUntil !== undefined && {
+          vacationUntil: vacationUntil ? dateKeyToUtcDate(vacationUntil) : null,
+        }),
+      };
+      const userId = ctx.session.user.id!;
+      const before = await ctx.db.userSettings.findUnique({ where: { userId } });
+      const old = vacationOf(before);
+      const merged = { vacationStart: before?.vacationStart ?? null, vacationUntil: before?.vacationUntil ?? null, ...vacationData };
+      const next = vacationOf(merged);
+      const vacationChanged = old?.start !== next?.start || old?.until !== next?.until;
+      if (vacationChanged && next) {
+        if (next.until < next.start) throw new TRPCError({ code: "BAD_REQUEST", message: "The vacation must end on or after the day it starts" });
+        if (next.until > addDaysToKey(next.start, 366)) throw new TRPCError({ code: "BAD_REQUEST", message: "A vacation can be up to one year" });
+      }
+
+      const todayKey = await userTodayKey(ctx.db, userId);
+      if (vacationChanged) await preserveVacation(ctx.db, userId, old, next, todayKey);
+      const saved = await ctx.db.userSettings.upsert({
+        where: { userId },
+        update: { ...rest, ...vacationData },
+        create: { userId, ...rest, ...vacationData },
       });
+      if (vacationChanged || (rest.weekStartDay !== undefined && rest.weekStartDay !== before?.weekStartDay)) {
+        const habits = await ctx.db.habit.findMany({ where: { userId, isArchived: false }, select: { id: true } });
+        for (const h of habits) await updateStreak(ctx.db, h.id, todayKey);
+      }
+      return saved;
     }),
 });

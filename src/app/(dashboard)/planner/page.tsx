@@ -139,7 +139,7 @@ export default function PlannerPage() {
   const preview = useMemo(() => (text.trim() && !multi ? parsePlanLine(text) : null), [text, multi]);
 
   const scheduledHabits = (habits ?? []).filter(
-    (h) => h.scheduledTime && h.kind !== "QUIT" && isScheduledOnKey(h.frequency as Frequency, h.customDays, day)
+    (h) => h.scheduledTime && h.kind !== "QUIT" && (day === today ? h.dueToday : isScheduledOnKey(h.frequency as Frequency, h.customDays, day))
   );
 
   // Work waiting to be scheduled: open tasks due by this day (or undated), not yet on the plan

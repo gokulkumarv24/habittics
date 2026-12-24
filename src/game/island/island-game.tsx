@@ -6,7 +6,6 @@ import { PerformanceMonitor } from "@react-three/drei";
 import { trpc } from "@/lib/trpc";
 import { cn } from "@/lib/utils";
 import { localDateKey } from "@/lib/dates";
-import { isScheduledOnKey, type Frequency } from "@/lib/streak";
 import { getSpecies } from "@/lib/garden";
 import { getArchetype } from "@/lib/characters";
 import { habitPositions, islandHeight, islandRadiusFor, skyFor, unlockedDecorations, weekConsistency } from "@/lib/island";
@@ -105,7 +104,7 @@ export default function IslandGame() {
   const habits = habitData ?? NO_HABITS;
   const spots = useMemo(() => habitPositions(habits.length, radius), [habits.length, radius]);
   const positions = useMemo(() => spots.map(([x, z]) => [x, Math.max(0.08, islandHeight(x, z, radius)), z] as [number, number, number]), [spots, radius]);
-  const dueToday = (h: HabitListItem) => h.kind !== "QUIT" && isScheduledOnKey(h.frequency as Frequency, h.customDays, today);
+  const dueToday = (h: HabitListItem) => h.dueToday;
   const due = habits.filter((h) => dueToday(h) && statusOf(h) !== "skipped");
   const thirsty = due.filter((h) => statusOf(h) === "none");
 
@@ -144,7 +143,7 @@ export default function IslandGame() {
   const activeId = mode === "explore" ? nearbyId : selectedId;
   const activeIndex = habits.findIndex((h) => h.id === activeId);
   // Anything that changes a shadow-casting shape
-  const shadowKey = `${radius}|${goals.length}|${[...has].join()}|${habits.map((h) => `${h.id}${getStage(h.streak?.currentStreak ?? 0)}${h.plantSpecies}`).join()}`;
+  const shadowKey = `${radius}|${goals.length}|${[...has].join()}|${habits.map((h) => `${h.id}${getStage(h.streakDays)}${h.plantSpecies}`).join()}`;
 
   return (
     <div
@@ -173,7 +172,7 @@ export default function IslandGame() {
 
         {habits.map((h, i) => {
           const status = statusOf(h);
-          const streak = h.streak?.currentStreak ?? 0;
+          const streak = h.streakDays;
           const common = { id: h.id, position: positions[i], highlighted: h.id === activeId, phase: i * 0.9, reducedMotion, onSelect: select };
           if (h.kind === "QUIT") return <Crystal key={h.id} {...common} days={streak} slipped={status === "slipped"} />;
           const sp = getSpecies(h.plantSpecies);

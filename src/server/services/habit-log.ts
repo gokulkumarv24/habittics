@@ -8,10 +8,12 @@ import {
 import {
   computeQuitStreak,
   computeStreak,
+  computeWeeklyStreak,
   milestoneReached,
   type Frequency,
 } from "@/lib/streak";
 import { sendPushToUser } from "@/server/services/push";
+import { vacationOf } from "@/server/services/habit-view";
 
 type DbClient = typeof import("@/server/db/client").db;
 
@@ -71,13 +73,16 @@ export async function setHabitLog(db: DbClient, userId: string, input: SetLogInp
     input.todayKey ?? (input.dateKey > serverToday ? input.dateKey : serverToday);
   const streak = await updateStreak(db, habit.id, anchorKey);
 
+  // Milestones are in days; weekly habits count seven per week but say "weeks"
+  const unit = habit.weeklyTarget ? 7 : 1;
   const milestone =
     habit.kind !== "QUIT" && log.completed
-      ? milestoneReached(previousStreak, streak.currentStreak)
+      ? milestoneReached(previousStreak * unit, streak.currentStreak * unit)
       : null;
+  const milestoneText = habit.weeklyTarget ? `${streak.currentStreak}-week` : `${milestone}-day`;
   if (milestone) {
-    const title = `${milestone}-day streak!`;
-    const message = `"${habit.title}" has a ${milestone}-day streak. Keep it growing!`;
+    const title = `${milestoneText} streak!`;
+    const message = `"${habit.title}" has a ${milestoneText} streak. Keep it growing!`;
     await db.notification.create({
       data: { userId, type: "STREAK_MILESTONE", title, message },
     });
@@ -88,7 +93,7 @@ export async function setHabitLog(db: DbClient, userId: string, input: SetLogInp
     await applyLinkedGoalProgress(db, userId, habit, log.completed, input.dateKey);
   }
 
-  return { log, streak, milestone };
+  return { log, streak, milestone, milestoneText };
 }
 
 /** Adds focused minutes to a TIMER (or any) habit's day, completing it at target. */
@@ -119,9 +124,19 @@ export async function addHabitMinutes(
 export async function updateStreak(db: DbClient, habitId: string, todayKey: DateKey) {
   const habit = await db.habit.findUnique({
     where: { id: habitId },
-    select: { frequency: true, customDays: true, kind: true, startDate: true },
+    select: {
+      frequency: true,
+      customDays: true,
+      kind: true,
+      startDate: true,
+      weeklyTarget: true,
+      userId: true,
+    },
   });
   if (!habit) throw new TRPCError({ code: "NOT_FOUND", message: "Habit not found" });
+
+  const settings = await db.userSettings.findUnique({ where: { userId: habit.userId } });
+  const vacation = vacationOf(settings);
 
   let currentStreak: number;
   let lastCompletedAt: Date | null = null;
@@ -152,13 +167,27 @@ export async function updateStreak(db: DbClient, habitId: string, todayKey: Date
       if (l.completed) completedKeys.add(k);
       else if (l.skipped) skippedKeys.add(k);
     }
-    currentStreak = computeStreak({
-      completedKeys,
-      skippedKeys,
-      todayKey,
-      frequency: habit.frequency as Frequency,
-      customDays: habit.customDays,
-    }).currentStreak;
+    if (habit.weeklyTarget && habit.weeklyTarget > 0) {
+      // Flexible "N× per week" habits streak in weeks.
+      currentStreak = computeWeeklyStreak({
+        completedKeys,
+        skippedKeys,
+        todayKey,
+        weeklyTarget: habit.weeklyTarget,
+        weekStartDay: settings?.weekStartDay ?? 1,
+        vacation,
+        startDateKey: utcDateToKey(habit.startDate),
+      });
+    } else {
+      currentStreak = computeStreak({
+        completedKeys,
+        skippedKeys,
+        todayKey,
+        frequency: habit.frequency as Frequency,
+        customDays: habit.customDays,
+        vacation,
+      }).currentStreak;
+    }
     lastCompletedAt = logs.find((l) => l.completed)?.date ?? null;
   }
 

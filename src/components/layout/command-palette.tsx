@@ -10,7 +10,6 @@ import {
 } from "lucide-react";
 import { trpc } from "@/lib/trpc";
 import { localDateKey } from "@/lib/dates";
-import { isScheduledOnKey, type Frequency } from "@/lib/streak";
 import { useHabitActions, statusOf } from "@/hooks/use-habit-actions";
 import { useFocusStore } from "@/components/focus/focus-store";
 import { openQuickAdd } from "@/components/tasks/quick-add";
@@ -103,8 +102,7 @@ export function CommandPalette() {
   const pending =
     habits?.filter(
       (h) =>
-        h.kind !== "QUIT" &&
-        isScheduledOnKey(h.frequency as Frequency, h.customDays, todayKey) &&
+        h.dueToday &&
         statusOf(h) === "none"
     ) ?? [];
 

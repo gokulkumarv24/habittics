@@ -16,7 +16,7 @@ interface MilestoneBannerProps {
   habits: Array<{
     id: string;
     title: string;
-    streak?: { currentStreak: number } | null;
+    streakDays: number;
   }>;
 }
 
@@ -32,7 +32,7 @@ export function MilestoneBanner({ habits }: MilestoneBannerProps) {
     if (!habits?.length) return;
 
     for (const habit of habits) {
-      const streak = habit.streak?.currentStreak ?? 0;
+      const streak = habit.streakDays;
       for (const milestone of MILESTONES) {
         if (streak >= milestone.days) {
           const key = getStorageKey(habit.id, milestone.days);

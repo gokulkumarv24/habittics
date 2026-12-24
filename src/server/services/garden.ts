@@ -12,13 +12,13 @@ export async function getGardenStats(db: DbClient, userId: string) {
     db.focusSession.aggregate({ where: { userId }, _sum: { minutes: true } }),
     db.habitStreak.findMany({
       where: { habit: { userId } },
-      select: { longestStreak: true },
+      select: { longestStreak: true, habit: { select: { weeklyTarget: true } } },
     }),
     db.task.count({ where: { userId, status: "DONE" } }),
   ]);
 
   const milestones = streaks.reduce(
-    (sum, s) => sum + STREAK_MILESTONES.filter((m) => s.longestStreak >= m).length,
+    (sum, s) => sum + STREAK_MILESTONES.filter((m) => s.longestStreak * (s.habit.weeklyTarget ? 7 : 1) >= m).length,
     0
   );
   const focusMinutes = focus._sum.minutes ?? 0;

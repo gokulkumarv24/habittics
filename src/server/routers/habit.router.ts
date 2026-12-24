@@ -4,15 +4,10 @@ import { createTRPCRouter, protectedProcedure } from "@/server/trpc";
 import { ARCHETYPES } from "@/lib/characters";
 
 const ARCHETYPE_IDS: string[] = ARCHETYPES.map((a) => a.id);
-import {
-  DATE_KEY_REGEX,
-  dateKeyToUtcDate,
-  utcDateToKey,
-  localDateKey,
-} from "@/lib/dates";
-import { computeQuitStreak, isScheduledOnKey, type Frequency } from "@/lib/streak";
+import { DATE_KEY_REGEX, dateKeyToUtcDate, localDateKey } from "@/lib/dates";
 import { isSpeciesUnlocked } from "@/lib/garden";
-import { setHabitLog } from "@/server/services/habit-log";
+import { setHabitLog, updateStreak } from "@/server/services/habit-log";
+import { getHabitViews, userTodayKey, vacationOf } from "@/server/services/habit-view";
 import { getGardenStats } from "@/server/services/garden";
 
 const dateKeySchema = z.string().regex(DATE_KEY_REGEX, "Expected yyyy-MM-dd");
@@ -31,53 +26,11 @@ export const habitRouter = createTRPCRouter({
     .query(async ({ ctx, input }) => {
       const userId = ctx.session.user.id!;
       const todayKey = input?.dateKey ?? localDateKey();
-      const habits = await ctx.db.habit.findMany({
-        where: {
-          userId,
-          isArchived: input?.includeArchived ? undefined : false,
-          categoryId: input?.categoryId || undefined,
-        },
-        include: {
-          category: true,
-          streak: true,
-          stackAfter: { select: { id: true, title: true } },
-          logs: {
-            where: { date: dateKeyToUtcDate(todayKey) },
-            take: 1,
-          },
-        },
-        orderBy: { order: "asc" },
+      const views = await getHabitViews(ctx.db, userId, todayKey, {
+        isArchived: input?.includeArchived ? undefined : false,
+        categoryId: input?.categoryId || undefined,
       });
-
-      // Quit-habit streaks grow every day without any action, so compute them live.
-      const quitIds = habits.filter((h) => h.kind === "QUIT").map((h) => h.id);
-      if (quitIds.length > 0) {
-        const slips = await ctx.db.habitLog.findMany({
-          where: { habitId: { in: quitIds }, slipped: true },
-          select: { habitId: true, date: true },
-        });
-        for (const h of habits) {
-          if (h.kind !== "QUIT") continue;
-          const current = computeQuitStreak({
-            slipKeys: new Set(
-              slips.filter((s) => s.habitId === h.id).map((s) => utcDateToKey(new Date(s.date)))
-            ),
-            startKey: utcDateToKey(h.startDate),
-            todayKey,
-          });
-          if (h.streak) {
-            h.streak.currentStreak = current;
-            h.streak.longestStreak = Math.max(h.streak.longestStreak, current);
-          }
-        }
-      }
-
-      if (input?.todayOnly) {
-        return habits.filter((h) =>
-          isScheduledOnKey(h.frequency as Frequency, h.customDays, todayKey)
-        );
-      }
-      return habits;
+      return input?.todayOnly ? views.filter((h) => h.kind === "QUIT" || h.dueToday) : views;
     }),
 
   getById: protectedProcedure
@@ -94,7 +47,11 @@ export const habitRouter = createTRPCRouter({
         },
       });
       if (!habit) throw new TRPCError({ code: "NOT_FOUND", message: "Habit not found" });
-      return habit;
+      const [settings, [view]] = await Promise.all([
+        ctx.db.userSettings.findUnique({ where: { userId: habit.userId } }),
+        getHabitViews(ctx.db, habit.userId, await userTodayKey(ctx.db, habit.userId), { id: habit.id }),
+      ]);
+      return { ...habit, streak: view.streak, streakDays: view.streakDays, momentum: view.momentum, vacation: vacationOf(settings) };
     }),
 
   create: protectedProcedure
@@ -107,6 +64,7 @@ export const habitRouter = createTRPCRouter({
         frequency: z.enum(["DAILY", "WEEKDAYS", "WEEKENDS", "CUSTOM"]).default("DAILY"),
         customDays: z.array(z.number().min(0).max(6)).default([]),
         targetPerDay: z.number().min(1).default(1),
+        weeklyTarget: z.number().int().min(1).max(7).nullable().optional(),
         unit: z.string().optional(),
         reminderTime: z.string().regex(/^\d{2}:\d{2}$/).optional(),
         scheduledTime: z.string().regex(/^\d{2}:\d{2}$/).optional(),
@@ -154,6 +112,7 @@ export const habitRouter = createTRPCRouter({
         frequency: z.enum(["DAILY", "WEEKDAYS", "WEEKENDS", "CUSTOM"]).optional(),
         customDays: z.array(z.number().min(0).max(6)).optional(),
         targetPerDay: z.number().min(1).optional(),
+        weeklyTarget: z.number().int().min(1).max(7).nullable().optional(),
         unit: z.string().optional(),
         reminderTime: z.string().regex(/^\d{2}:\d{2}$/).nullable().optional(),
         scheduledTime: z.string().regex(/^\d{2}:\d{2}$/).nullable().optional(),
@@ -171,10 +130,23 @@ export const habitRouter = createTRPCRouter({
         throw new TRPCError({ code: "BAD_REQUEST", message: "A habit can't stack after itself" });
       }
       await assertHabitExtras(ctx.db, ctx.session.user.id!, data.plantSpecies, data.stackAfterId);
-      return ctx.db.habit.update({
-        where: { id, userId: ctx.session.user.id! },
-        data,
-      });
+      const userId = ctx.session.user.id!;
+      const before = await ctx.db.habit.findFirst({ where: { id, userId }, include: { streak: true } });
+      if (!before) throw new TRPCError({ code: "NOT_FOUND", message: "Habit not found" });
+      const habit = await ctx.db.habit.update({ where: { id, userId }, data });
+
+      const rescheduled =
+        before.weeklyTarget !== habit.weeklyTarget || before.frequency !== habit.frequency || before.kind !== habit.kind || before.customDays.join() !== habit.customDays.join();
+      if (rescheduled) {
+        // Records are kept in the habit's own unit: convert days <-> weeks when it changes
+        const was = !!before.weeklyTarget, now = !!habit.weeklyTarget;
+        if (before.streak && was !== now) {
+          const longest = before.streak.longestStreak;
+          await ctx.db.habitStreak.update({ where: { habitId: id }, data: { longestStreak: now ? Math.floor(longest / 7) : longest * 7 } });
+        }
+        await updateStreak(ctx.db, id, await userTodayKey(ctx.db, userId));
+      }
+      return habit;
     }),
 
   delete: protectedProcedure

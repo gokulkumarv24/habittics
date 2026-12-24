@@ -121,7 +121,7 @@ export default function PartnersPage() {
                             <div key={s.title} className="flex flex-col items-center w-16 text-center">
                               <div className="w-8 h-10"><Plant streak={s.streak} species={s.species} animated={false} /></div>
                               <p className="text-[10px] truncate w-full">{s.title}</p>
-                              <p className="text-[10px] font-mono text-primary">{s.streak}d</p>
+                              <p className="text-[10px] font-mono text-primary">{s.label}</p>
                             </div>
                           ))}
                         </div>

@@ -1,5 +1,6 @@
 "use client";
 
+import { toast } from "sonner";
 import { trpc } from "@/lib/trpc";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -12,6 +13,7 @@ import { Download } from "lucide-react";
 import { PushSettings } from "@/components/settings/push-settings";
 import { ImportData } from "@/components/settings/import-data";
 import { AccentPicker } from "@/components/settings/appearance";
+import { addDaysToKey, localDateKey, utcDateToKey } from "@/lib/dates";
 
 function downloadFile(filename: string, content: string, mime: string) {
   const blob = new Blob([content], { type: mime });
@@ -52,6 +54,7 @@ export default function SettingsPage() {
     emailNotify: true,
     pushNotify: true,
   });
+  const [vacation, setVacation] = useState({ start: "", until: "" });
 
   useEffect(() => {
     if (profile) setProfileForm({ name: profile.name || "" });
@@ -67,6 +70,10 @@ export default function SettingsPage() {
         emailNotify: settings.emailNotify,
         pushNotify: settings.pushNotify,
       });
+      setVacation({
+        start: settings.vacationStart ? utcDateToKey(new Date(settings.vacationStart)) : "",
+        until: settings.vacationUntil ? utcDateToKey(new Date(settings.vacationUntil)) : "",
+      });
     }
   }, [settings]);
 
@@ -77,11 +84,19 @@ export default function SettingsPage() {
   const updateSettings = trpc.user.updateSettings.useMutation({
     onSuccess: () => {
       utils.user.getSettings.invalidate();
+      // Streaks and momentum depend on vacation + week-start settings.
+      void utils.habit.invalidate();
+      void utils.analytics.invalidate();
       applyTheme(settingsForm.theme);
     },
+    onError: (e) => toast.error("Couldn't save", { description: e.message }),
   });
 
   const exportQuery = trpc.user.exportData.useQuery(undefined, { enabled: false });
+
+  const todayKey = localDateKey();
+  const hasVacation = !!(vacation.start && vacation.until);
+  const onVacation = hasVacation && todayKey >= vacation.start && todayKey <= vacation.until;
 
   const handleExportJson = async () => {
     const { data } = await exportQuery.refetch();
@@ -248,6 +263,91 @@ export default function SettingsPage() {
           >
             {updateSettings.isPending ? "Saving..." : "Save Preferences"}
           </Button>
+        </CardContent>
+      </Card>
+
+      {/* Vacation mode */}
+      <Card id="vacation" className="scroll-mt-20">
+        <CardHeader>
+          <CardTitle>Vacation Mode</CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-3">
+          <p className="text-sm text-muted-foreground">
+            Scheduled habits inside your vacation are forgiven — streaks pause instead of breaking and nothing counts
+            against your momentum.
+          </p>
+          {onVacation ? (
+            <div className="flex items-center justify-between gap-3 flex-wrap rounded-xl border border-sky-200/60 bg-sky-50/60 dark:bg-sky-950/20 dark:border-sky-900/40 p-3">
+              <div className="text-sm">
+                <p className="font-medium text-sky-700 dark:text-sky-300">🏖 On vacation</p>
+                <p className="text-xs text-muted-foreground">
+                  {vacation.start === vacation.until ? vacation.start : `${vacation.start} → ${vacation.until}`}
+                </p>
+              </div>
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() =>
+                  // Keep the start so past streaks stay correct; end as of yesterday.
+                  updateSettings.mutate(
+                    vacation.start === todayKey
+                      ? { vacationStart: null, vacationUntil: null } // back on day one: nothing to forgive
+                      : { vacationUntil: addDaysToKey(todayKey, -1) }
+                  )
+                }
+                disabled={updateSettings.isPending}
+              >
+                I&apos;m back
+              </Button>
+            </div>
+          ) : (
+            <div className="grid sm:grid-cols-2 gap-3">
+              <div className="space-y-1.5">
+                <Label htmlFor="vacStart">From</Label>
+                <Input
+                  id="vacStart"
+                  type="date"
+                  value={vacation.start}
+                  onChange={(e) => setVacation((v) => ({ ...v, start: e.target.value }))}
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="vacUntil">Until</Label>
+                <Input
+                  id="vacUntil"
+                  type="date"
+                  min={vacation.start || undefined}
+                  value={vacation.until}
+                  onChange={(e) => setVacation((v) => ({ ...v, until: e.target.value }))}
+                />
+              </div>
+              <div className="sm:col-span-2 flex gap-2">
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() =>
+                    updateSettings.mutate({
+                      vacationStart: vacation.start || todayKey,
+                      vacationUntil: vacation.until || vacation.start || todayKey,
+                    })
+                  }
+                  disabled={updateSettings.isPending}
+                >
+                  Pause my habits
+                </Button>
+                {hasVacation && (
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    onClick={() => updateSettings.mutate({ vacationStart: null, vacationUntil: null })}
+                    disabled={updateSettings.isPending}
+                  >
+                    Clear
+                  </Button>
+                )}
+              </div>
+            </div>
+          )}
         </CardContent>
       </Card>
 

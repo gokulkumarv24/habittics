@@ -100,7 +100,7 @@ export async function getBadgeMetrics(db: DbClient, userId: string): Promise<Bad
     checkIns, reviews, earlyLogs, plans, quits, partners, charactersCollected, garden,
   ] = await Promise.all([
     db.habit.count({ where: { userId } }),
-    db.habitStreak.findMany({ where: { habit: { userId, kind: { not: "QUIT" } } }, select: { longestStreak: true } }),
+    db.habitStreak.findMany({ where: { habit: { userId, kind: { not: "QUIT" } } }, select: { longestStreak: true, habit: { select: { weeklyTarget: true } } } }),
     db.habitLog.count({ where: { completed: true, habit: { userId } } }),
     db.task.count({ where: { userId, status: "DONE" } }),
     db.goal.count({ where: { userId, status: "COMPLETED" } }),
@@ -135,7 +135,7 @@ export async function getBadgeMetrics(db: DbClient, userId: string): Promise<Bad
 
   return {
     habitsCreated,
-    bestStreak: streaks.reduce((m, s) => Math.max(m, s.longestStreak), 0),
+    bestStreak: streaks.reduce((m, s) => Math.max(m, s.longestStreak * (s.habit.weeklyTarget ? 7 : 1)), 0),
     completions,
     tasksDone,
     goalsCompleted,

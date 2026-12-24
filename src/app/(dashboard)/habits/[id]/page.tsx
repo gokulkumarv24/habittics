@@ -9,13 +9,13 @@ import { ArrowLeft, Sprout, Calendar, Target, Pencil, Link2, Timer, ShieldCheck,
 import { Link } from "next-view-transitions";
 import { cn } from "@/lib/utils";
 import { addDaysToKey, localDateKey, utcDateToKey } from "@/lib/dates";
-import { isScheduledOnKey, type Frequency } from "@/lib/streak";
+import { isOnVacationKey, isScheduledOnKey, type Frequency } from "@/lib/streak";
 import { Plant, getGrowthLabel } from "@/components/garden/plant";
 import { ShareStreakButton } from "@/components/garden/share-card";
 import { getSpecies } from "@/lib/garden";
 import { Skeleton } from "@/components/ui/skeleton";
 
-type DayState = "off" | "done" | "skipped" | "slipped" | "missed" | "clean" | "future";
+type DayState = "off" | "done" | "skipped" | "slipped" | "missed" | "clean" | "future" | "vacation";
 
 export default function HabitDetailPage() {
   const params = useParams();
@@ -39,6 +39,7 @@ export default function HabitDetailPage() {
 
   const isQuit = habit.kind === "QUIT";
   const isTimer = habit.kind === "TIMER";
+  const isWeekly = !!habit.weeklyTarget; // flexible: no single day is "missed"
   const todayKey = localDateKey();
   const startKey = utcDateToKey(new Date(habit.startDate));
   const logsByKey = new Map(habit.logs.map((l) => [utcDateToKey(new Date(l.date)), l]));
@@ -52,14 +53,15 @@ export default function HabitDetailPage() {
     else if (isQuit) state = log?.slipped ? "slipped" : "clean";
     else if (log?.completed) state = "done";
     else if (log?.skipped) state = "skipped";
-    else if (!scheduled) state = "off";
+    else if (isOnVacationKey(dateStr, habit.vacation)) state = "vacation";
+    else if (isWeekly || !scheduled) state = "off";
     else state = dateStr === todayKey ? "future" : "missed";
     return { dateStr, state, value: log?.value ?? 0 };
   });
 
   const counted = last30Days.filter((d) => ["done", "missed"].includes(d.state));
   const completedDays = counted.filter((d) => d.state === "done").length;
-  const completionRate = counted.length > 0 ? Math.round((completedDays / counted.length) * 100) : 0;
+  const completionRate = isWeekly ? habit.momentum ?? 0 : counted.length > 0 ? Math.round((completedDays / counted.length) * 100) : 0;
   const slips30 = last30Days.filter((d) => d.state === "slipped").length;
   const minutes30 = last30Days.reduce((a, d) => a + (isTimer ? d.value : 0), 0);
   const streak = habit.streak?.currentStreak ?? 0;
@@ -70,6 +72,7 @@ export default function HabitDetailPage() {
     done: "bg-emerald-500 text-white",
     clean: "bg-emerald-500/80 text-white",
     skipped: "bg-amber-400/80 text-white",
+    vacation: "bg-sky-400/70 text-white",
     slipped: "bg-rose-500 text-white",
     missed: "bg-muted text-muted-foreground",
     future: "border border-dashed border-primary/40 text-muted-foreground",
@@ -84,7 +87,7 @@ export default function HabitDetailPage() {
           </Button>
         </Link>
         <div className="w-16 h-20 -mt-2 shrink-0">
-          <Plant streak={streak} species={habit.plantSpecies} transitionName={`plant-${habit.id}`} />
+          <Plant streak={habit.streakDays} species={habit.plantSpecies} transitionName={`plant-${habit.id}`} />
         </div>
         <div className="flex-1 min-w-0">
           <h1 className="text-2xl font-bold tracking-tight truncate" style={{ viewTransitionName: `habit-title-${habit.id}` }}>
@@ -99,7 +102,7 @@ export default function HabitDetailPage() {
           )}
           <div className="flex flex-wrap gap-1.5 mt-2">
             <span className="text-[11px] px-2 py-0.5 rounded-full bg-muted text-muted-foreground">
-              {species.name} · {getGrowthLabel(streak)}
+              {species.name} · {getGrowthLabel(habit.streakDays)}
             </span>
             {habit.kind !== "BUILD" && (
               <span className="text-[11px] px-2 py-0.5 rounded-full bg-muted text-muted-foreground inline-flex items-center gap-1">
@@ -123,6 +126,7 @@ export default function HabitDetailPage() {
           <ShareStreakButton
             title={habit.title}
             streak={streak}
+            weekly={isWeekly}
             longest={habit.streak?.longestStreak ?? 0}
             species={habit.plantSpecies}
             kind={habit.kind}
@@ -137,18 +141,18 @@ export default function HabitDetailPage() {
       </div>
 
       <div className="grid grid-cols-3 gap-4">
-        <Card className={cn("card-lift", streak >= 30 && "evergreen-shimmer")}>
+        <Card className={cn("card-lift", habit.streakDays >= 30 && "evergreen-shimmer")}>
           <CardContent className="p-4 text-center">
             <Sprout className="w-6 h-6 text-emerald-500 mx-auto mb-1" />
             <p className="text-2xl font-bold font-mono">{streak}</p>
-            <p className="text-xs text-muted-foreground">{isQuit ? "Days clean" : "Current streak"}</p>
+            <p className="text-xs text-muted-foreground">{isQuit ? "Days clean" : isWeekly ? "Weeks in a row" : "Current streak"}</p>
           </CardContent>
         </Card>
         <Card className="card-lift">
           <CardContent className="p-4 text-center">
             <Target className="w-6 h-6 text-primary mx-auto mb-1" />
             <p className="text-2xl font-bold font-mono">{habit.streak?.longestStreak ?? 0}</p>
-            <p className="text-xs text-muted-foreground">{isQuit ? "Longest clean run" : "Longest streak"}</p>
+            <p className="text-xs text-muted-foreground">{isQuit ? "Longest clean run" : isWeekly ? "Most weeks in a row" : "Longest streak"}</p>
           </CardContent>
         </Card>
         <Card className="card-lift">
@@ -190,7 +194,9 @@ export default function HabitDetailPage() {
               <Progress value={completionRate} />
             </div>
             <p className="text-sm text-muted-foreground">
-              {completedDays} of {counted.length} scheduled days completed · rest days don&apos;t count against you
+              {isWeekly
+                ? `Done ${completedDays} times, against a target of ${habit.weeklyTarget}× per week`
+                : <>{completedDays} of {counted.length} scheduled days completed · rest days don&apos;t count against you</>}
             </p>
           </CardContent>
         </Card>
@@ -216,7 +222,7 @@ export default function HabitDetailPage() {
           <div className="flex flex-wrap gap-3 mt-4 text-[11px] text-muted-foreground">
             {(isQuit
               ? [["clean", "Clean"], ["slipped", "Slipped"]]
-              : [["done", "Done"], ["skipped", "Rest day"], ["missed", "Missed"], ["off", "Not scheduled"]]
+              : [["done", "Done"], ["skipped", "Rest day"], ...(isWeekly ? [] : [["missed", "Missed"]]), ...(last30Days.some((d) => d.state === "vacation") ? [["vacation", "Vacation"]] : []), ["off", isWeekly ? "Free day" : "Not scheduled"]]
             ).map(([s, label]) => (
               <span key={s} className="flex items-center gap-1.5">
                 <span className={cn("w-3 h-3 rounded-sm", stateCls[s as DayState])} /> {label}

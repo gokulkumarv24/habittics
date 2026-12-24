@@ -1,6 +1,8 @@
 import { z } from "zod";
 import { createTRPCRouter, protectedProcedure } from "@/server/trpc";
 import { makeScheduler } from "@/server/services/schedule";
+import { userTodayKey, vacationOf } from "@/server/services/habit-view";
+import { isOnVacationKey } from "@/lib/streak";
 import {
   DATE_KEY_REGEX,
   addDaysToKey,
@@ -8,7 +10,6 @@ import {
   utcDateToKey,
   type DateKey,
 } from "@/lib/dates";
-import { isScheduledOnKey, type Frequency } from "@/lib/streak";
 import { getGardenStats } from "@/server/services/garden";
 import { addHabitMinutes } from "@/server/services/habit-log";
 import { spawnNextOccurrence } from "@/server/services/tasks";
@@ -139,6 +140,8 @@ export const reviewRouter = createTRPCRouter({
       const userId = ctx.session.user.id!;
       const scheduledFor = await makeScheduler(ctx.db, userId);
       const endKey = addDaysToKey(input.weekStartKey, 6);
+      const vacation = vacationOf(await ctx.db.userSettings.findUnique({ where: { userId } }));
+      const todayKey = await userTodayKey(ctx.db, userId);
       const range = {
         gte: dateKeyToUtcDate(input.weekStartKey),
         lte: dateKeyToUtcDate(endKey),
@@ -166,6 +169,12 @@ export const reviewRouter = createTRPCRouter({
       let completed = 0;
       const perHabit = habits
         .filter((h) => h.kind !== "QUIT")
+        .map((h) => ({
+          ...h,
+          weekOpen: Array.from({ length: 7 }, (_, i) => addDaysToKey(input.weekStartKey, i)).filter(
+            (k) => k <= todayKey && k >= utcDateToKey(h.startDate) && !isOnVacationKey(k, vacation) && !h.logs.some((l) => l.skipped && utcDateToKey(l.date) === k)
+          ).length,
+        }))
         .map((h) => {
           let s = 0;
           let c = 0;
@@ -176,6 +185,10 @@ export const reviewRouter = createTRPCRouter({
             if (log?.skipped) continue;
             s++;
             if (log?.completed) c++;
+          }
+          if (h.weeklyTarget && (s > 0 || h.weekOpen > 0)) {
+            // Measured against the week's target, shrunk for days off or before it existed
+            s = Math.max(c, Math.floor((h.weeklyTarget * h.weekOpen) / 7));
           }
           scheduled += s;
           completed += c;

@@ -165,6 +165,7 @@ model Habit {
   frequency    HabitFrequency @default(DAILY)
   customDays   Int[]          @default([])
   targetPerDay Int            @default(1)
+  weeklyTarget Int?           // Flexible "N× per week" — null = day-scheduled
   unit         String?
   reminderTime  String?        // Optional time like "08:00" for daily reminder
   scheduledTime String?        // When to do this habit e.g. "07:00"
@@ -299,6 +300,8 @@ model UserSettings {
   pushNotify   Boolean @default(true)
   language     String  @default("en")
   onboardedAt  DateTime? // set when the first-run welcome flow is finished or skipped
+  vacationStart DateTime? @db.Date // vacation mode: scheduled days inside [start, until] are forgiven
+  vacationUntil DateTime? @db.Date // (kept after the trip so past streaks stay correct)
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 

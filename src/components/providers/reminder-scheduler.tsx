@@ -4,7 +4,6 @@ import { useEffect, useRef } from "react";
 import { toast } from "sonner";
 import { trpc } from "@/lib/trpc";
 import { localDateKey } from "@/lib/dates";
-import { isScheduledOnKey, type Frequency } from "@/lib/streak";
 
 const CHECK_INTERVAL_MS = 30_000;
 
@@ -58,7 +57,7 @@ export function ReminderScheduler() {
 
       for (const habit of habits) {
         if (!habit.reminderTime || habit.isArchived) continue;
-        if (!isScheduledOnKey(habit.frequency as Frequency, habit.customDays as number[], todayKey)) continue;
+        if (habit.kind !== "QUIT" && !habit.dueToday) continue; // not today, week complete, or on vacation
         const log = habit.logs[0];
         if (log && (log.completed || log.skipped)) continue; // already done or resting today
 

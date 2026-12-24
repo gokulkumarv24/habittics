@@ -23,7 +23,7 @@ import { getGreeting, cn } from "@/lib/utils";
 import { trpc } from "@/lib/trpc";
 import { Plant } from "@/components/garden/plant";
 import { localDateKey } from "@/lib/dates";
-import { isScheduledOnKey, type Frequency } from "@/lib/streak";
+import { streakShort } from "@/lib/streak";
 import { statusOf } from "@/hooks/use-habit-actions";
 
 function Glance({
@@ -74,16 +74,16 @@ export default function DashboardPage() {
   const { data: garden } = trpc.garden.stats.useQuery();
 
   const scheduled = (habits ?? []).filter(
-    (h) => h.kind !== "QUIT" && isScheduledOnKey(h.frequency as Frequency, h.customDays, todayKey) && statusOf(h) !== "skipped"
+    (h) => h.dueToday && statusOf(h) !== "skipped"
   );
   const watered = scheduled.filter((h) => statusOf(h) === "done").length;
   const openTasks = (tasks ?? []).filter((t) => t.status !== "DONE").length;
   const doneTasks = (tasks ?? []).length - openTasks;
-  const bestStreak = Math.max(0, ...(habits ?? []).filter((h) => h.kind !== "QUIT").map((h) => h.streak?.currentStreak ?? 0));
+  const bestStreak = Math.max(0, ...(habits ?? []).filter((h) => h.kind !== "QUIT").map((h) => h.streakDays));
 
   const topStreak = habits
-    ?.filter((h) => h.kind !== "QUIT" && (h.streak?.currentStreak ?? 0) > 0)
-    .sort((a, b) => (b.streak?.currentStreak ?? 0) - (a.streak?.currentStreak ?? 0))[0];
+    ?.filter((h) => h.kind !== "QUIT" && h.streakDays > 0)
+    .sort((a, b) => b.streakDays - a.streakDays)[0];
 
   return (
     <div className="space-y-6 relative">
@@ -96,8 +96,8 @@ export default function DashboardPage() {
         <div className="relative flex flex-col xl:flex-row xl:items-end gap-5 xl:gap-8">
           <div className="flex-1 min-w-0 flex items-end gap-4">
             {topStreak && (
-              <Link href={`/habits/${topStreak.id}`} className="hidden sm:block w-16 h-20 shrink-0" title={`${topStreak.title} — ${topStreak.streak?.currentStreak}d`}>
-                <Plant streak={topStreak.streak?.currentStreak ?? 0} species={topStreak.plantSpecies} />
+              <Link href={`/habits/${topStreak.id}`} className="hidden sm:block w-16 h-20 shrink-0" title={`${topStreak.title} — ${streakShort(topStreak)}`}>
+                <Plant streak={topStreak.streakDays} species={topStreak.plantSpecies} />
               </Link>
             )}
             <div className="min-w-0">

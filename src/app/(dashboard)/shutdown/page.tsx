@@ -8,7 +8,6 @@ import { toast } from "sonner";
 import { trpc } from "@/lib/trpc";
 import { cn } from "@/lib/utils";
 import { addDaysToKey, localDateKey } from "@/lib/dates";
-import { isScheduledOnKey, type Frequency } from "@/lib/streak";
 import { dueKeyOf } from "@/lib/task-ui";
 import { statusOf } from "@/hooks/use-habit-actions";
 import { celebrate } from "@/lib/celebrate";
@@ -35,7 +34,7 @@ export default function ShutdownPage() {
   const setTop = trpc.task.setTop.useMutation();
   const saveCheckIn = trpc.checkIn.upsert.useMutation();
 
-  const scheduled = (habits ?? []).filter((h) => h.kind !== "QUIT" && isScheduledOnKey(h.frequency as Frequency, h.customDays, today) && statusOf(h) !== "skipped");
+  const scheduled = (habits ?? []).filter((h) => h.dueToday && statusOf(h) !== "skipped");
   const watered = scheduled.filter((h) => statusOf(h) === "done").length;
   const done = (todayTasks ?? []).filter((t) => t.status === "DONE");
   const leftovers = (todayTasks ?? []).filter((t) => t.status !== "DONE" && dueKeyOf(t.dueDate) && dueKeyOf(t.dueDate)! <= today);

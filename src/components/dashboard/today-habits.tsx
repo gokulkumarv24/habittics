@@ -9,7 +9,6 @@ import { useState, useRef, useCallback, useMemo, useEffect } from "react";
 import Link from "next/link";
 import { motion, useMotionValue, useTransform, animate, type PanInfo } from "framer-motion";
 import { localDateKey } from "@/lib/dates";
-import { isScheduledOnKey, type Frequency } from "@/lib/streak";
 import { celebrate } from "@/lib/celebrate";
 import { useHabitActions, statusOf, type HabitListItem, type LogStatus } from "@/hooks/use-habit-actions";
 import { HabitListSkeleton } from "@/components/ui/skeleton";
@@ -56,6 +55,11 @@ function HabitRow({
   const isCompleted = status === "done";
   const isSkipped = status === "skipped";
   const streak = habit.streak?.currentStreak ?? 0;
+  // Flexible habits streak in weeks — show this week's progress instead of days.
+  const weeklyTarget = habit.weeklyTarget ?? 0;
+  const isWeekly = weeklyTarget > 0;
+  const weekDone = habit.weekDone ?? 0;
+  const plantStreak = habit.streakDays;
   const isWilted = !isQuit && !isCompleted && !isSkipped && streak === 0;
   const minutes = habit.logs[0]?.value ?? 0;
 
@@ -170,7 +174,7 @@ function HabitRow({
           aria-label={`Open ${habit.title}`}
         >
           <Plant
-            streak={streak}
+            streak={plantStreak}
             wilted={isWilted || isSkipped}
             animated={isCompleted || isQuit}
             phaseOffset={index * 0.8}
@@ -192,6 +196,10 @@ function HabitRow({
               </span>
             ) : isSkipped ? (
               <span className="text-amber-600 dark:text-amber-400">Resting today — streak is safe</span>
+            ) : isWeekly ? (
+              <span className={cn("font-medium", weekDone >= weeklyTarget ? "text-emerald-600 dark:text-emerald-400" : "text-primary/80")}>
+                {weekDone}/{weeklyTarget} this week{streak > 0 ? ` · ${streak}w streak` : ""}
+              </span>
             ) : (
               streak > 0 && <span>{streak}d · {getGrowthLabel(streak)}</span>
             )}
@@ -302,11 +310,9 @@ export function TodayHabits() {
   const habits = useMemo(() => {
     if (!allHabits) return [];
     return orderWithStacks(
-      allHabits.filter(
-        (h) => h.kind === "QUIT" || isScheduledOnKey(h.frequency as Frequency, h.customDays as number[], todayKey)
-      )
+      allHabits.filter((h) => h.kind === "QUIT" || h.dueToday)
     );
-  }, [allHabits, todayKey]);
+  }, [allHabits]);
 
   const onSet = useCallback((habit: HabitListItem, status: LogStatus) => void setStatus(habit, status), [setStatus]);
 
@@ -400,8 +406,15 @@ export function TodayHabits() {
         )}
       </CardHeader>
       <CardContent className="space-y-2 relative z-10">
+        {allHabits?.[0]?.onVacation && (
+          <Link href="/settings#vacation" className="block rounded-xl bg-sky-500/10 px-3 py-2.5 text-sm text-sky-700 dark:text-sky-300">
+            <b>You&apos;re on vacation.</b> Streaks are paused and nothing is due.
+          </Link>
+        )}
         {habits.length > 0 ? (
           habits.map((habit, i) => <HabitRow key={habit.id} habit={habit} index={i} onSet={onSet} />)
+        ) : allHabits?.length ? (
+          !allHabits[0].onVacation && <p className="text-center py-6 text-sm text-muted-foreground">Nothing is due today.</p>
         ) : (
           <div className="text-center py-8 text-muted-foreground">
             <p className="font-display italic">No seeds planted yet.</p>

@@ -109,7 +109,7 @@ export function useHabitActions() {
 
         if (result.milestone) {
           void celebrate("big");
-          toast.success(`${result.milestone}-day streak! 🌸`, {
+          toast.success(`${result.milestoneText} streak! 🌸`, {
             description: `“${habit.title}” is in full bloom. Keep it growing!`,
           });
         } else {

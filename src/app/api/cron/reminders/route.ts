@@ -2,7 +2,7 @@ import { timingSafeEqual } from "crypto";
 import { NextResponse } from "next/server";
 import { db } from "@/server/db/client";
 import { addDaysToKey, dateKeyInTimezone, dateKeyToUtcDate, dayOfWeekOfKey } from "@/lib/dates";
-import { isScheduledOnKey, type Frequency } from "@/lib/streak";
+import { getHabitViews } from "@/server/services/habit-view";
 import { isPushConfigured, sendPushToUser } from "@/server/services/push";
 
 /**
@@ -74,19 +74,6 @@ export async function GET(req: Request) {
     select: {
       id: true,
       settings: true,
-      habits: {
-        where: { isArchived: false },
-        select: {
-          id: true,
-          title: true,
-          kind: true,
-          frequency: true,
-          customDays: true,
-          reminderTime: true,
-          targetPerDay: true,
-          unit: true,
-        },
-      },
     },
   });
 
@@ -96,17 +83,12 @@ export async function GET(req: Request) {
     const todayKey = dateKeyInTimezone(tz, now);
     const nowHHmm = localTimeInTz(tz, now);
 
-    const scheduled = user.habits.filter(
-      (h) => h.kind !== "QUIT" && isScheduledOnKey(h.frequency as Frequency, h.customDays, todayKey)
-    );
-    const logs = await db.habitLog.findMany({
-      where: { habitId: { in: user.habits.map((h) => h.id) }, date: dateKeyToUtcDate(todayKey) },
-    });
-    const settled = new Set(logs.filter((l) => l.completed || l.skipped).map((l) => l.habitId));
-    const remaining = scheduled.filter((h) => !settled.has(h.id));
+    // Flexible weeks, rest days and vacation are all decided in one place
+    const habits = await getHabitViews(db, user.id, todayKey);
+    const remaining = habits.filter((h) => h.dueToday && !h.logs[0]?.completed && !h.logs[0]?.skipped);
 
     // 1. Per-habit reminders
-    for (const habit of user.habits) {
+    for (const habit of habits) {
       if (!habit.reminderTime || !isDue(habit.reminderTime, nowHHmm)) continue;
       const isQuit = habit.kind === "QUIT";
       if (!isQuit && !remaining.some((h) => h.id === habit.id)) continue;

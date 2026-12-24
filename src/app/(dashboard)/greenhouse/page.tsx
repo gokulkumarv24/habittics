@@ -129,7 +129,7 @@ export default function GreenhousePage() {
           {habits?.length ? (
             <div className="flex gap-4 overflow-x-auto pb-2 snap-x">
               {habits.map((h, i) => {
-                const streak = h.streak?.currentStreak ?? 0;
+                const streak = h.streakDays;
                 return (
                   <Link key={h.id} href={`/habits/${h.id}`} className="snap-start shrink-0 w-28 flex flex-col items-center text-center group">
                     <div className="w-20 h-24 rounded-2xl bg-gradient-to-b from-transparent to-amber-900/10 dark:to-amber-200/5 flex items-end justify-center group-hover:-translate-y-1 transition-transform">

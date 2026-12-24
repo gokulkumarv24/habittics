@@ -14,6 +14,8 @@ interface ShareCardProps {
   species: string;
   kind: "BUILD" | "QUIT" | "TIMER";
   rate?: number;
+  /** Streak is counted in weeks */
+  weekly?: boolean;
 }
 
 const W = 1080;
@@ -48,6 +50,7 @@ export function ShareStreakButton(props: ShareCardProps) {
   const plantRef = useRef<HTMLDivElement>(null);
   const [busy, setBusy] = useState(false);
   const sp = getSpecies(props.species);
+  const days = props.weekly ? props.streak * 7 : props.streak;
 
   const render = async (): Promise<Blob> => {
     const canvas = document.createElement("canvas");
@@ -82,7 +85,7 @@ export function ShareStreakButton(props: ShareCardProps) {
     ctx.textAlign = "center";
     ctx.fillStyle = "rgba(255,255,255,0.7)";
     ctx.font = "600 38px system-ui, -apple-system, Segoe UI, sans-serif";
-    ctx.fillText(props.kind === "QUIT" ? "DAYS FREE" : "DAY STREAK", W / 2, 120);
+    ctx.fillText(props.kind === "QUIT" ? "DAYS FREE" : props.weekly ? "WEEK STREAK" : "DAY STREAK", W / 2, 120);
 
     ctx.fillStyle = "#ffffff";
     ctx.font = "800 220px system-ui, -apple-system, Segoe UI, sans-serif";
@@ -96,8 +99,8 @@ export function ShareStreakButton(props: ShareCardProps) {
     ctx.fillStyle = "rgba(255,255,255,0.65)";
     ctx.font = "500 34px system-ui, -apple-system, Segoe UI, sans-serif";
     const meta = [
-      `${sp.name} · ${getGrowthLabel(props.streak)}`,
-      `Best ${props.longest}d`,
+      `${sp.name} · ${getGrowthLabel(days)}`,
+      `Best ${props.longest}${props.weekly ? "w" : "d"}`,
       props.rate !== undefined ? `${props.rate}% last 30d` : null,
     ]
       .filter(Boolean)
@@ -117,11 +120,11 @@ export function ShareStreakButton(props: ShareCardProps) {
     setBusy(true);
     try {
       const blob = await render();
-      const file = new File([blob], `habitflow-${props.streak}-day-streak.png`, { type: "image/png" });
+      const file = new File([blob], `habitflow-${props.streak}-${props.weekly ? "week" : "day"}-streak.png`, { type: "image/png" });
       const text =
         props.kind === "QUIT"
           ? `${props.streak} days free from ${props.title} 🌱`
-          : `${props.streak}-day streak on “${props.title}” 🌱`;
+          : `${props.streak}-${props.weekly ? "week" : "day"} streak on “${props.title}” 🌱`;
       if (navigator.canShare?.({ files: [file] })) {
         await navigator.share({ files: [file], title: "My HabitFlow streak", text });
       } else {
@@ -144,7 +147,7 @@ export function ShareStreakButton(props: ShareCardProps) {
     <>
       <div ref={plantRef} className="hidden" aria-hidden="true">
         <Plant
-          streak={Math.max(props.streak, 1)}
+          streak={Math.max(days, 1)}
           species={props.species}
           animated={false}
           colors={{ leaf: "#4ade80", bloom: sp.id === "sprout" ? "#facc15" : sp.bloom, soil: "rgba(255,255,255,0.18)" }}

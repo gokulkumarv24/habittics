@@ -1,6 +1,8 @@
 import { z } from "zod";
 import { createTRPCRouter, protectedProcedure } from "@/server/trpc";
 import { makeScheduler } from "@/server/services/schedule";
+import { getHabitViews } from "@/server/services/habit-view";
+import { streakShort } from "@/lib/streak";
 import {
   DATE_KEY_REGEX,
   addDaysToKey,
@@ -10,7 +12,6 @@ import {
   utcDateToKey,
   type DateKey,
 } from "@/lib/dates";
-import { isScheduledOnKey, type Frequency } from "@/lib/streak";
 
 const dateKeySchema = z.string().regex(DATE_KEY_REGEX, "Expected yyyy-MM-dd");
 const DAY_NAMES = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
@@ -36,33 +37,18 @@ export const analyticsRouter = createTRPCRouter({
     .input(z.object({ dateKey: dateKeySchema.optional() }).optional())
     .query(async ({ ctx, input }) => {
       const userId = ctx.session.user.id!;
-      const scheduledFor = await makeScheduler(ctx.db, userId);
       const todayKey = await resolveTodayKey(ctx.db, userId, input?.dateKey);
-
-      const allHabits = await ctx.db.habit.findMany({
-        where: { userId, isArchived: false, kind: { not: "QUIT" } },
-        include: {
-          streak: true,
-          logs: { where: { date: dateKeyToUtcDate(todayKey) } },
-        },
-      });
-
-      // Only count habits scheduled for today
-      const habits = allHabits.filter((h) =>
-        scheduledFor(h, todayKey)
-      );
+      const allHabits = (await getHabitViews(ctx.db, userId, todayKey)).filter((h) => h.kind !== "QUIT");
+      // Same rule as the dashboard list: due today, minus planned rest
+      const habits = allHabits.filter((h) => h.dueToday && !h.logs[0]?.skipped);
 
       const totalHabits = habits.length;
       const completedToday = habits.filter((h) => h.logs.some((l) => l.completed)).length;
       const completionRate = totalHabits > 0 ? Math.round((completedToday / totalHabits) * 100) : 0;
 
-      const streaks = habits
+      const streaks = allHabits
         .filter((h) => h.streak)
-        .map((h) => ({
-          habitId: h.id,
-          title: h.title,
-          streak: h.streak!.currentStreak,
-        }))
+        .map((h) => ({ habitId: h.id, title: h.title, streak: h.streakDays, label: streakShort(h) }))
         .sort((a, b) => b.streak - a.streak);
 
       const activeGoals = await ctx.db.goal.count({

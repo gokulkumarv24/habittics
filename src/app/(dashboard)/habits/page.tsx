@@ -4,7 +4,7 @@ import { useState } from "react";
 import { trpc } from "@/lib/trpc";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
-import { Plus, Droplet, Archive, ArchiveRestore, Coffee, Link2, Timer, ShieldCheck } from "lucide-react";
+import { Plus, Droplet, Archive, ArchiveRestore, Coffee, Link2, Timer, ShieldCheck, Activity } from "lucide-react";
 import { Link } from "next-view-transitions";
 import { cn } from "@/lib/utils";
 import { Plant, getGrowthLabel } from "@/components/garden/plant";
@@ -84,21 +84,28 @@ export default function HabitsPage() {
             const isSkipped = status === "skipped";
             const isQuit = habit.kind === "QUIT";
             const streak = habit.streak?.currentStreak ?? 0;
-            const isWilted = !isQuit && !isCompleted && streak === 0;
+            // Flexible habits streak in weeks — the plant grows one stage per met week.
+            const isWeekly = (habit.weeklyTarget ?? 0) > 0;
+            const plantStreak = habit.streakDays;
+            const weekDone = habit.weekDone ?? 0;
+            const weekTarget = habit.weekTarget ?? 0;
+            const weekMet = isWeekly && weekTarget > 0 && weekDone >= weekTarget;
+            const isWilted = !isQuit && !isCompleted && !weekMet && streak === 0;
+            const momentum = habit.momentum;
 
             return (
               <Card
                 key={habit.id}
                 className={cn(
                   "relative group overflow-hidden card-lift",
-                  isCompleted && "ring-1 ring-primary/20 bg-primary/[0.03]",
+                  (isCompleted || weekMet) && "ring-1 ring-primary/20 bg-primary/[0.03]",
                   showArchived && "opacity-75"
                 )}
               >
                 <CardContent className="p-4 flex flex-col items-center text-center">
                   <Link href={`/habits/${habit.id}`} className="block w-20 h-24 mb-3 transition-transform duration-300 group-hover:scale-110">
                     <Plant
-                      streak={streak}
+                      streak={plantStreak}
                       wilted={isWilted}
                       phaseOffset={(i % 5) * 0.6}
                       species={habit.plantSpecies}
@@ -118,12 +125,27 @@ export default function HabitsPage() {
                   <p className="text-[11px] text-muted-foreground mt-0.5">
                     {isQuit
                       ? `${streak} days clean`
+                      : weekMet
+                      ? `${streak}w · week complete 🎉`
                       : streak > 0
-                      ? `${streak}d · ${getGrowthLabel(streak)}`
+                      ? isWeekly
+                        ? `${streak}w · ${getGrowthLabel(plantStreak)}`
+                        : `${streak}d · ${getGrowthLabel(streak)}`
                       : isWilted
                       ? "Needs water"
                       : "Ready to plant"}
                   </p>
+
+                  {isWeekly && weekTarget > 0 && !showArchived && (
+                    <div className="flex justify-center gap-1 mt-1.5" title={`${weekDone} of ${weekTarget} this week`}>
+                      {Array.from({ length: weekTarget }).map((_, d) => (
+                        <span
+                          key={d}
+                          className={cn("h-1.5 w-5 rounded-full transition-colors", d < weekDone ? "bg-primary" : "bg-muted")}
+                        />
+                      ))}
+                    </div>
+                  )}
 
                   <div className="flex flex-wrap justify-center gap-1 mt-1.5">
                     {habit.kind !== "BUILD" && (
@@ -135,6 +157,25 @@ export default function HabitsPage() {
                     {habit.frequency !== "DAILY" && (
                       <span className="text-[10px] px-2 py-0.5 rounded-full bg-muted text-muted-foreground">
                         {habit.frequency === "WEEKDAYS" ? "Weekdays" : habit.frequency === "WEEKENDS" ? "Weekends" : "Custom"}
+                      </span>
+                    )}
+                    {isWeekly && (
+                      <span className="text-[10px] px-2 py-0.5 rounded-full bg-muted text-muted-foreground">
+                        {habit.weeklyTarget}×/week
+                      </span>
+                    )}
+                    {habit.kind === "BUILD" && !showArchived && momentum != null && momentum < 100 && (
+                      <span
+                        className="text-[10px] px-2 py-0.5 rounded-full inline-flex items-center gap-1"
+                        title={`Completed ${momentum}% of what was due in the last 30 days`}
+                        style={{
+                          backgroundColor:
+                            momentum >= 75 ? "#10b98120" : momentum >= 40 ? "#f59e0b20" : "#ef444420",
+                          color: momentum >= 75 ? "#059669" : momentum >= 40 ? "#d97706" : "#dc2626",
+                        }}
+                      >
+                        <Activity className="w-2.5 h-2.5" />
+                        {momentum}%
                       </span>
                     )}
                     {habit.category && (

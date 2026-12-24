@@ -6,6 +6,7 @@ import { ArrowUpRight, Coffee, Droplet, Footprints, HelpCircle, Lock, Maximize2,
 import { cn } from "@/lib/utils";
 import { DECORATIONS } from "@/lib/island";
 import { getSpecies } from "@/lib/garden";
+import { streakShort } from "@/lib/streak";
 import { getGrowthLabel } from "@/components/garden/plant";
 import { statusOf, type HabitListItem, type LogStatus } from "@/hooks/use-habit-actions";
 import { useGame } from "../store";
@@ -114,7 +115,7 @@ export function Hud(p: HudProps) {
 
 function HabitPanel({ habit, due, exploring, touch, onSet, onClose }: { habit: HabitListItem; due: boolean; exploring: boolean; touch: boolean; onSet: HudProps["onSet"]; onClose?: () => void }) {
   const status = statusOf(habit);
-  const streak = habit.streak?.currentStreak ?? 0;
+  const streak = habit.streakDays;
   const quit = habit.kind === "QUIT";
   const btn = "h-11 rounded-xl text-sm font-medium flex items-center justify-center gap-1.5";
   const compact = exploring && touch; // leave the character visible on phones
@@ -125,7 +126,7 @@ function HabitPanel({ habit, due, exploring, touch, onSet, onClose }: { habit: H
         <div className="flex-1 min-w-0">
           <p className="font-semibold truncate">{habit.title}</p>
           <p className="text-xs text-muted-foreground">
-            {quit ? `${streak} days clean` : `${streak}-day streak · ${getGrowthLabel(streak)} · ${getSpecies(habit.plantSpecies).name}`}
+            {quit ? `${streak} days clean` : `${streakShort(habit)} streak · ${getGrowthLabel(streak)} · ${getSpecies(habit.plantSpecies).name}`}
             {!quit && !due && " · not due today"}
           </p>
           {habit.cue && !compact && <p className="text-xs text-primary mt-0.5 truncate">{habit.cue}</p>}

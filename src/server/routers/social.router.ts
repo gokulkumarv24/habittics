@@ -9,9 +9,10 @@ import {
   dateKeyToUtcDate,
   utcDateToKey,
 } from "@/lib/dates";
-import { isScheduledOnKey, type Frequency } from "@/lib/streak";
 import { isPushConfigured, sendPushToUser } from "@/server/services/push";
 import { makeScheduler } from "@/server/services/schedule";
+import { getHabitViews } from "@/server/services/habit-view";
+import { streakShort } from "@/lib/streak";
 import { updateStreak } from "@/server/services/habit-log";
 
 const MAX_PARTNERS = 5;
@@ -21,15 +22,12 @@ type DbClient = typeof import("@/server/db/client").db;
 
 /** Aggregate-only snapshot of a partner — never their notes, journal or mood. */
 async function partnerSnapshot(db: DbClient, userId: string) {
-  const [user, settings, habits] = await Promise.all([
+  const [user, settings] = await Promise.all([
     db.user.findUnique({ where: { id: userId }, select: { id: true, name: true, image: true } }),
     db.userSettings.findUnique({ where: { userId } }),
-    db.habit.findMany({
-      where: { userId, isArchived: false, kind: { not: "QUIT" } },
-      include: { streak: true },
-    }),
   ]);
   const todayKey = dateKeyInTimezone(settings?.timezone ?? "UTC");
+  const habits = await getHabitViews(db, userId, todayKey, { isArchived: false, kind: { not: "QUIT" } });
   const scheduledFor = await makeScheduler(db, userId);
   const weekStart = addDaysToKey(todayKey, -6);
   const logs = await db.habitLog.findMany({
@@ -39,8 +37,9 @@ async function partnerSnapshot(db: DbClient, userId: string) {
     },
   });
 
-  let todayTotal = 0;
-  let todayDone = 0;
+  const due = habits.filter((h) => h.dueToday && !h.logs[0]?.skipped);
+  const todayTotal = due.length;
+  const todayDone = due.filter((h) => h.logs[0]?.completed).length;
   let weekScheduled = 0;
   let weekDone = 0;
   for (const h of habits) {
@@ -51,15 +50,11 @@ async function partnerSnapshot(db: DbClient, userId: string) {
       if (log?.skipped) continue;
       weekScheduled++;
       if (log?.completed) weekDone++;
-      if (key === todayKey) {
-        todayTotal++;
-        if (log?.completed) todayDone++;
-      }
     }
   }
 
   const topStreaks = habits
-    .map((h) => ({ title: h.title, streak: h.streak?.currentStreak ?? 0, species: h.plantSpecies }))
+    .map((h) => ({ title: h.title, streak: h.streakDays, label: streakShort(h), species: h.plantSpecies }))
     .filter((h) => h.streak > 0)
     .sort((a, b) => b.streak - a.streak)
     .slice(0, 3);

@@ -29,6 +29,8 @@ export interface HabitFormValues {
   cue: string;
   archetype: string;
   frequency: Frequency;
+  /** Flexible "N× per week" target — null means day-scheduled. */
+  weeklyTarget: number | null;
   customDays: number[];
   targetPerDay: number;
   unit: string;
@@ -47,6 +49,7 @@ export const EMPTY_HABIT: HabitFormValues = {
   cue: "",
   archetype: "",
   frequency: "DAILY",
+  weeklyTarget: null,
   customDays: [],
   targetPerDay: 1,
   unit: "",
@@ -121,7 +124,7 @@ export function HabitForm({
                 set({
                   kind: k.id,
                   ...(k.id === "TIMER" ? { unit: "min", targetPerDay: form.targetPerDay > 1 ? form.targetPerDay : 25 } : {}),
-                  ...(k.id === "QUIT" ? { frequency: "DAILY" as const, targetPerDay: 1, unit: "" } : {}),
+                  ...(k.id === "QUIT" ? { frequency: "DAILY" as const, targetPerDay: 1, unit: "", weeklyTarget: null } : {}),
                 })
               }
               className={cn(
@@ -190,17 +193,41 @@ export function HabitForm({
                 <button
                   key={freq}
                   type="button"
-                  onClick={() => set({ frequency: freq })}
+                  onClick={() => set({ frequency: freq, weeklyTarget: null })}
                   className={cn(
                     "px-3 py-1.5 text-sm rounded-lg border transition-colors",
-                    form.frequency === freq ? "bg-primary text-primary-foreground border-primary" : "hover:bg-muted"
+                    form.weeklyTarget === null && form.frequency === freq
+                      ? "bg-primary text-primary-foreground border-primary"
+                      : "hover:bg-muted"
                   )}
                 >
                   {freq.charAt(0) + freq.slice(1).toLowerCase()}
                 </button>
               ))}
+              <button
+                type="button"
+                onClick={() => set({ weeklyTarget: form.weeklyTarget ?? 3, frequency: "DAILY", customDays: [] })}
+                className={cn(
+                  "px-3 py-1.5 text-sm rounded-lg border transition-colors",
+                  form.weeklyTarget !== null ? "bg-primary text-primary-foreground border-primary" : "hover:bg-muted"
+                )}
+              >
+                Flexible
+              </button>
             </div>
-            {form.frequency === "CUSTOM" && (
+            {form.weeklyTarget !== null ? (
+              <div className="flex items-center gap-3 pt-1">
+                <Input
+                  type="number"
+                  min={1}
+                  max={7}
+                  value={form.weeklyTarget}
+                  onChange={(e) => set({ weeklyTarget: Math.min(7, Math.max(1, parseInt(e.target.value) || 1)) })}
+                  className="w-20 h-10 rounded-xl"
+                />
+                <span className="text-sm text-muted-foreground">× per week — do it on any days you like</span>
+              </div>
+            ) : form.frequency === "CUSTOM" && (
               <div className="flex gap-2 flex-wrap pt-1">
                 {DAYS.map((day) => (
                   <button
@@ -228,7 +255,9 @@ export function HabitForm({
 
           <div className="grid grid-cols-2 gap-4">
             <div className="space-y-2">
-              <Label htmlFor="target">{form.kind === "TIMER" ? "Minutes per day" : "Daily target"}</Label>
+              <Label htmlFor="target">
+                {form.kind === "TIMER" ? "Minutes per day" : form.weeklyTarget !== null ? "Amount each time" : "Daily target"}
+              </Label>
               <Input
                 id="target"
                 type="number"
@@ -424,14 +453,17 @@ export function HabitForm({
 
 /** Converts form values to the API's create/update payload. */
 export function toHabitPayload(form: HabitFormValues) {
+  const flexible = form.kind !== "QUIT" && form.weeklyTarget !== null;
   return {
     title: form.title.trim(),
     description: form.description || undefined,
     color: form.color,
     kind: form.kind,
     plantSpecies: form.plantSpecies,
-    frequency: form.kind === "QUIT" ? ("DAILY" as const) : form.frequency,
-    customDays: form.frequency === "CUSTOM" && form.kind !== "QUIT" ? form.customDays : [],
+    frequency: form.kind === "QUIT" ? ("DAILY" as const) : flexible ? ("DAILY" as const) : form.frequency,
+    // Flexible habits streak by the week, not by specific days.
+    weeklyTarget: form.kind === "QUIT" ? null : form.weeklyTarget,
+    customDays: !flexible && form.frequency === "CUSTOM" && form.kind !== "QUIT" ? form.customDays : [],
     targetPerDay: form.targetPerDay,
     unit: form.kind === "TIMER" ? "min" : form.unit || undefined,
     reminderTime: form.reminderTime || undefined,

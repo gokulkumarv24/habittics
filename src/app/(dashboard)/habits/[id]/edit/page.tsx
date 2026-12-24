@@ -31,6 +31,7 @@ export default function EditHabitPage() {
         cue: habit.cue ?? "",
         archetype: habit.archetype ?? "",
         frequency: habit.frequency,
+        weeklyTarget: habit.weeklyTarget ?? null,
         customDays: habit.customDays,
         targetPerDay: habit.targetPerDay,
         unit: habit.unit ?? "",

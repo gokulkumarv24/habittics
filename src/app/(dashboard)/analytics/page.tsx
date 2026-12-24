@@ -184,7 +184,7 @@ export default function AnalyticsPage() {
                   <span className="text-lg font-bold text-muted-foreground w-6">#{i + 1}</span>
                   <span className="flex-1 font-medium">{streak.title}</span>
                   <span className="flex items-center gap-1 font-mono font-bold text-emerald-500">
-                    {streak.streak}
+                    {streak.label}
                     <Sprout className="w-4 h-4" aria-hidden="true" />
                   </span>
                 </div>
