@@ -99,10 +99,10 @@ const filmFragment = /* glsl */ `
   }
   void main() {
     // Miniature depth of field: only a slice of the world is sharp
-    float blur = uSoft * smoothstep(0.24, 0.52, abs(vUv.y - 0.46));
+    float blur = uSoft * smoothstep(0.24, 0.0, vUv.y) * 0.9; // only in front, so the sky stays crisp
     #ifdef DEPTH
       float d = distanceAt(vUv);
-      blur = max(blur * 0.6, uSoft * smoothstep(0.16, 0.75, abs(d - uFocus) / uFocus));
+      blur = max(blur * 0.6, uSoft * smoothstep(0.22, 0.85, abs(d - uFocus) / uFocus) * (d > uFocus ? 0.45 * step(d, 110.0) : 1.0));
     #endif
     vec3 col;
     #ifdef LITE
@@ -222,7 +222,6 @@ export function Film({ mood, season, night, soft, depth, samples, scale, onUnsup
     fx.shade?.setSize(Math.max(2, w >> 1), Math.max(2, h >> 1));
     if (fx.a) {
       fx.a.uTexel.value.set(2 / w, 2 / h);
-      fx.a.uScale.value = ((h / 2) * 0.5) / Math.tan(THREE.MathUtils.degToRad(((camera as THREE.PerspectiveCamera).fov ?? 45) / 2));
     }
     fx.u.uTexel.value.set(1 / w, 1 / h);
     fx.e.uTexel.value.set(1 / w, 1 / h);
@@ -239,6 +238,7 @@ export function Film({ mood, season, night, soft, depth, samples, scale, onUnsup
   const checked = useRef(false);
   // A positive priority takes over drawing from React Three Fiber
   useFrame(({ clock }) => {
+    if (!useGame.getState().ready) return;
     const { near, far } = camera as THREE.PerspectiveCamera;
     fx.u.uPlane.value.set(near, far);
     fx.u.uTime.value = clock.elapsedTime;
@@ -258,6 +258,7 @@ export function Film({ mood, season, night, soft, depth, samples, scale, onUnsup
     gl.render(scene, camera);
     if (fx.ao && fx.a) {
       fx.a.uUnproject.value.copy(camera.projectionMatrixInverse);
+      fx.a.uScale.value = (fx.shade!.height / 2) * camera.projectionMatrix.elements[5];
       gl.setRenderTarget(fx.shade);
       fx.ao.render(gl);
     }

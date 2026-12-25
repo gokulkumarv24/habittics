@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { ArrowUpRight, Check, ChevronDown, Clapperboard, Coffee, Droplet, Hammer, HelpCircle, Lock, Paintbrush, ShieldCheck, Sparkles, TreePine, Undo2, X } from "lucide-react";
+import { ArrowUpRight, Check, ChevronDown, Clapperboard, Coffee, Droplet, Hammer, HelpCircle, Lock, Paintbrush, ShieldCheck, Sparkles, Telescope, TreePine, Undo2, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { DECORATIONS } from "@/lib/island";
 import { QUEST_LINK, questText, visitorName, type QuestKind } from "@/lib/island-quest";
@@ -69,6 +69,7 @@ export function Hud(p: HudProps) {
           {...p}
           actions={[
             ...(exploring ? [] : [...(p.onDecorate ? [{ label: "Decorate", icon: Paintbrush, run: p.onDecorate }] : []), { label: "Time-lapse", icon: Clapperboard, run: p.onTimeLapse, busy: p.lapseLoading }]),
+            { label: "Sky and planets", icon: Telescope, run: () => useGame.setState({ mode: "sky", selectedId: null, nearbyId: null }) },
             ...(p.builds.length ? [{ label: "Partner projects", icon: Hammer, run: () => toggle("builds") }] : []),
             { label: "How the island works", icon: HelpCircle, run: () => toggle("help") },
           ]}
@@ -101,6 +102,7 @@ export function Hud(p: HudProps) {
           <p><b>Decorate</b> with the brush. New pieces unlock through streaks, focus, goals and quests, and stay unlocked.</p>
           <p><b>Daily quest:</b> one small goal. It earns a rare flower for good, or a visitor for the day. Skipping it costs nothing.</p>
           <p><b>Partner projects:</b> {p.builds.length ? "habits you both complete add pieces." : <><Link href="/partners" className="text-primary underline">add a partner</Link> to build something together.</>}</p>
+          <p><b>Sky:</b> Sun, Moon and planets stand where they really are today. Open Sky and planets to see their names and move through time.</p>
           <p><b>Weather</b> shows this week&apos;s consistency. Day and night follow your clock.</p>
           <p><b>Walk mode:</b> {p.touch ? "use the joystick, then tap Water." : "WASD or arrow keys to move, E to water, drag to look around."}</p>
           <p><b>Looking around:</b> {p.touch ? "one finger turns, two fingers zoom and move, a double tap flies there." : "drag to turn, scroll to zoom to a spot, right-drag to move, double click to fly there."}</p>

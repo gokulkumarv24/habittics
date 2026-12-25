@@ -9,12 +9,18 @@ import { clampDelta } from "../engine/loop";
 import { useGame, type CameraMode } from "../store";
 
 const INTRO_SEC = 2.8;
-const FAR = 40;
-const WIDE_PITCH = 0.56, CLOSE_PITCH = 0.36, WALK_PITCH = 0.42;
+/** How far out you can zoom: the whole island small under the sky */
+const FAR = 95;
+const WIDE_PITCH = 0.25, CLOSE_PITCH = 0.3, WALK_PITCH = 0.3, BUILD_PITCH = 0.85, SKY_PITCH = -0.2;
+const SKY_AIM = 13;
+/** From afar the camera aims above the island, so the picture has room for the sky */
+const aimHeight = (distance: number, wide: number, tall: boolean) => 0.8 + (tall ? 5.2 : 5.6) * THREE.MathUtils.smoothstep(distance, wide * 0.4, wide);
+const SWAY = 0.12;
 /** Tall phone screens see less to the sides, so overview starts further out. */
 const distanceFor = (mode: CameraMode, focused: boolean, aspect: number) => {
-  const wide = aspect < 1 ? 33 : 25;
-  return mode === "explore" ? 9 : focused && mode === "overview" ? (aspect < 1 ? 13 : wide * 0.5) : wide;
+  const wide = aspect < 1 ? 47 : 33;
+  if (mode === "sky") return aspect < 1 ? 42 : 34;
+  return mode === "explore" ? (aspect < 1 ? 8.5 : 9) : focused && mode === "overview" ? 12 : mode === "decorate" ? wide * 0.9 : wide;
 };
 const ease = (t: number) => 1 - Math.pow(1 - t, 4);
 
@@ -44,11 +50,16 @@ export function CameraRig({ radius, focus, reducedMotion }: { radius: number; fo
   const v = useMemo(() => ({ goal: new THREE.Vector3(), before: new THREE.Vector3(), offset: new THREE.Vector3(), vel: new THREE.Vector3(), zoom: new THREE.Vector3(), len: new THREE.Vector3(), want: new THREE.Vector3() }), []);
   const focused = !!focus;
   const canvas = useThree((s) => s.gl.domElement);
+  const tall = size.width < size.height;
+  const home = aimHeight(1e3, 1, tall);
+  // A tall phone screen gets a wider lens, or the island wouldn't fit across it
   /** Where you moved the view to in overview, and how close; null = the usual distance */
-  const look = useMemo(() => new THREE.Vector3(0, 0.8, 0), []);
+  const look = useMemo(() => new THREE.Vector3(0, 4, 0), []);
   const near = useRef<number | null>(null);
   /** Height angle to settle on while gliding; close-ups look across, not down */
   const pitch = useRef<number | null>(null);
+  /** Turning back to face south, where the Sun, Moon and planets pass */
+  const homing = useRef(false), lastMode = useRef<CameraMode>(mode);
   const handsOn = useRef({ held: false, moved: 0, until: 0 });
   const [drifting, setDrifting] = useState(true);
   const rest = useRef<ReturnType<typeof setTimeout>>(undefined);
@@ -57,9 +68,11 @@ export function CameraRig({ radius, focus, reducedMotion }: { radius: number; fo
   useEffect(() => {
     zooming.current = true;
     near.current = null;
-    pitch.current = focused && mode === "overview" ? CLOSE_PITCH : mode === "explore" ? WALK_PITCH : mode === "overview" ? WIDE_PITCH : null;
+    pitch.current = focused && mode === "overview" ? CLOSE_PITCH : mode === "explore" ? WALK_PITCH : mode === "decorate" ? BUILD_PITCH : mode === "sky" ? SKY_PITCH : WIDE_PITCH;
     v.zoom.set(0, 0, 0);
-    if (mode !== "overview") look.set(0, 0.8, 0);
+    homing.current = mode === "sky" || (mode === "overview" && lastMode.current === "sky");
+    lastMode.current = mode;
+    if (mode !== "overview") look.set(0, home, 0);
   }, [mode, focused, v, look]);
 
   // A tap must not stop a glide; only a real drag, pinch or scroll takes over
@@ -70,6 +83,7 @@ export function CameraRig({ radius, focus, reducedMotion }: { radius: number; fo
       if (before > 6 || h.moved <= 6) return;
       zooming.current = false;
       near.current = null;
+      homing.current = false;
       setDrifting(false);
     };
     const move = (e: PointerEvent) => handsOn.current.held && take(Math.hypot(e.movementX, e.movementY));
@@ -86,10 +100,17 @@ export function CameraRig({ radius, focus, reducedMotion }: { radius: number; fo
     };
   }, [canvas]);
 
-  useFrame((_, rawDt) => {
+  useFrame(({ clock }, rawDt) => {
     const c = controls.current;
-    if (!c) return;
+    if (!c || !useGame.getState().ready) return; // the flight in waits for the first picture
     const dt = clampDelta(rawDt);
+    const lens = camera as THREE.PerspectiveCamera, fov = tall ? (mode === "sky" ? 72 : 58) : mode === "sky" ? 52 : 46;
+    if (Math.abs(lens.fov - fov) > 0.02) {
+      lens.fov += (fov - lens.fov) * (intro.current === 0 ? 1 : 1 - Math.exp(-dt * 4));
+      lens.updateProjectionMatrix();
+    }
+    // Drift slowly from side to side, so sun, moon and planets stay in the picture
+    c.autoRotateSpeed = Math.cos(clock.elapsedTime * SWAY) * 0.3;
     const { live } = useGame.getState();
     if (live.view) {
       const ask = live.view;
@@ -107,7 +128,8 @@ export function CameraRig({ radius, focus, reducedMotion }: { radius: number; fo
       } else {
         near.current = null;
         pitch.current = WIDE_PITCH;
-        look.set(0, 0.8, 0);
+        homing.current = true;
+        look.set(0, home, 0);
         setDrifting(true);
       }
       if (ask.kind !== "reset") setDrifting(false);
@@ -120,7 +142,9 @@ export function CameraRig({ radius, focus, reducedMotion }: { radius: number; fo
         c.target.x *= edge / far;
         c.target.z *= edge / far;
       }
-      c.target.y = THREE.MathUtils.clamp(c.target.y, 0.3, 2.2);
+      // Close up you look at the ground, from afar over the island
+      const want = mode === "sky" ? SKY_AIM : mode === "decorate" ? 0.8 : aimHeight(camera.position.distanceTo(c.target), distanceFor("overview", false, size.width / size.height), size.width < size.height);
+      c.target.y += (want - c.target.y) * (1 - Math.exp(-dt * 5));
       look.copy(c.target);
       v.vel.set(0, 0, 0);
       return;
@@ -129,7 +153,10 @@ export function CameraRig({ radius, focus, reducedMotion }: { radius: number; fo
       const { x, z } = live.player;
       v.goal.set(x, Math.max(0.05, islandHeight(x, z, radius)) + 0.5, z);
     } else if (focus) v.goal.set(focus[0], focus[1] + 0.8, focus[2]);
-    else v.goal.copy(look);
+    else {
+      v.goal.copy(look);
+      if (near.current === null && Math.hypot(look.x, look.z) < 0.5 && !handsOn.current.held && zooming.current) look.y = v.goal.y = mode === "sky" ? SKY_AIM : mode === "decorate" ? 0.8 : home;
+    }
 
     v.before.copy(c.target);
     smoothTo(c.target, v.goal, v.vel, reducedMotion ? 0.05 : mode === "explore" ? 0.16 : 0.55, dt);
@@ -140,8 +167,10 @@ export function CameraRig({ radius, focus, reducedMotion }: { radius: number; fo
     if (intro.current < 1 && mode === "overview") {
       // Sweep down and in from high above the sea
       intro.current = Math.min(1, intro.current + dt / INTRO_SEC);
-      const k = ease(intro.current), a = (1 - k) * -1.1, lift = THREE.MathUtils.lerp(0.95, 0.56, k), d = goal * THREE.MathUtils.lerp(1.9, 1, k);
+      const k = ease(intro.current), a = (1 - k) * -1.1, lift = THREE.MathUtils.lerp(0.8, WIDE_PITCH, k), d = goal * THREE.MathUtils.lerp(1.7, 1, k);
       c.maxDistance = FAR * 2;
+      c.target.set(0, home, 0);
+      look.copy(c.target);
       camera.position.set(c.target.x + Math.sin(a) * Math.cos(lift) * d, c.target.y + Math.sin(lift) * d, c.target.z + Math.cos(a) * Math.cos(lift) * d);
       if (intro.current === 1) zooming.current = false;
     } else {
@@ -158,6 +187,12 @@ export function CameraRig({ radius, focus, reducedMotion }: { radius: number; fo
           v.offset.set(v.offset.x * k, Math.sin(next) * v.len.x, v.offset.z * k);
           settled = Math.abs(pitch.current - next) < 0.01;
         }
+        if (homing.current) {
+          const flat = Math.hypot(v.offset.x, v.offset.z), yaw = Math.atan2(v.offset.x, v.offset.z) * Math.exp(-dt * 2.6);
+          v.offset.set(Math.sin(yaw) * flat, v.offset.y, Math.cos(yaw) * flat);
+          homing.current = Math.abs(yaw) > 0.01;
+          settled &&= !homing.current;
+        }
         camera.position.copy(c.target).add(v.offset);
         if (settled && Math.abs(v.len.x - goal) < 0.05) zooming.current = false;
       }
@@ -169,18 +204,17 @@ export function CameraRig({ radius, focus, reducedMotion }: { radius: number; fo
       ref={controls}
       makeDefault
       // One finger turns, two fingers zoom and move
-      enablePan={mode !== "explore"}
+      enablePan={mode !== "explore" && mode !== "sky"}
       screenSpacePanning={false}
       panSpeed={1.1}
-      zoomToCursor={mode !== "explore"}
+      zoomToCursor={mode !== "explore" && mode !== "sky"}
       enableDamping
       dampingFactor={0.07}
       minDistance={5}
       maxDistance={FAR}
       minPolarAngle={0.35}
-      maxPolarAngle={Math.PI * 0.44}
+      maxPolarAngle={Math.PI * (mode === "sky" ? 0.572 : 0.492)} // low enough to look up at the stars
       autoRotate={drifting && mode === "overview" && !focus && !reducedMotion}
-      autoRotateSpeed={0.35}
       onStart={() => {
         intro.current = 1;
         handsOn.current = { held: true, moved: 0, until: handsOn.current.until };
@@ -191,7 +225,7 @@ export function CameraRig({ radius, focus, reducedMotion }: { radius: number; fo
         handsOn.current = { held: false, moved: 0, until: moved > 6 ? performance.now() + 450 : 0 }; // lets the glide after a swipe finish
         // Drift again after a while, but only if you're looking at the whole island
         rest.current = setTimeout(() => {
-          if (Math.hypot(look.x, look.z) < 2 && camera.position.distanceTo(look) > 18) setDrifting(true);
+          if (Math.hypot(look.x, look.z) < 2 && camera.position.distanceTo(look) > 24) setDrifting(true);
         }, 15_000);
       }}
     />

@@ -3,9 +3,9 @@
 import { memo, useLayoutEffect, useRef } from "react";
 import * as THREE from "three";
 import { geo, mat } from "../engine/assets";
-import { foliageMaterial } from "../engine/surface";
+import { foliageMaterial, needleMaterial } from "../engine/surface";
 import { ground } from "./landmarks";
-import { pineModel } from "./plant-models";
+import { pineModel, pineNeedles } from "./plant-models";
 
 /** Tiers of a pine: height of the cone's centre, radius, cone height. */
 const TIERS = [[0.62, 0.42, 0.6], [0.98, 0.33, 0.52], [1.3, 0.22, 0.46]] as const;
@@ -29,10 +29,19 @@ export function PineTree({ growth, color = "#2f8f4e" }: { growth: number; color?
   );
 }
 
-/** The focus grove: every pine is 25 focused minutes. One draw call in total. */
+/** The focus grove: every pine is 25 focused minutes. Two draw calls in total. */
 export const Grove = memo(function Grove({ spots, radius, color, snow }: { spots: [number, number][]; radius: number; color: string; snow: number }) {
+  if (!spots.length) return null;
+  return (
+    <>
+      <Pines spots={spots} radius={radius} shape={pineModel(color, snow)} material={foliageMaterial()} />
+      <Pines spots={spots} radius={radius} shape={pineNeedles(color, snow)} material={needleMaterial()} />
+    </>
+  );
+});
+
+function Pines({ spots, radius, shape, material }: { spots: [number, number][]; radius: number; shape: THREE.BufferGeometry; material: THREE.Material }) {
   const mesh = useRef<THREE.InstancedMesh>(null);
-  const shape = pineModel(color, snow);
   useLayoutEffect(() => {
     if (!mesh.current) return;
     const o = new THREE.Object3D();
@@ -49,6 +58,5 @@ export const Grove = memo(function Grove({ spots, radius, color, snow }: { spots
     mesh.current.instanceMatrix.needsUpdate = true;
     if (mesh.current.instanceColor) mesh.current.instanceColor.needsUpdate = true;
   }, [spots, radius, shape]);
-  if (!spots.length) return null;
-  return <instancedMesh key={`${spots.length}${shape.uuid}`} ref={mesh} args={[shape, foliageMaterial(), spots.length]} castShadow frustumCulled={false} />;
-});
+  return <instancedMesh key={`${spots.length}${shape.uuid}`} ref={mesh} args={[shape, material, spots.length]} castShadow frustumCulled={false} />;
+}

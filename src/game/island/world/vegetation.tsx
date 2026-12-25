@@ -3,18 +3,14 @@
 import { useLayoutEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
 import { islandHeight, noise2 } from "@/lib/island";
+import { poissonDisk } from "@/lib/poisson";
 import type { Season, SeasonLook } from "@/lib/season";
 import { cached, geo } from "../engine/assets";
 import { model, type Shape } from "../engine/merge";
-import { bladeMaterial, foliageMaterial, solidMaterial, stoneMaterial } from "../engine/surface";
+import { bladeMaterial, foliageMaterial, solidMaterial, stoneMaterial, weedMaterial } from "../engine/surface";
 import { pathAt } from "./terrain";
 
 const FLOWER_COLORS = ["#f472b6", "#fbbf24", "#a78bfa", "#fb923c", "#f9a8d4", "#ffffff"];
-
-function hash(i: number, salt: number) {
-  const s = Math.sin(i * 127.1 + salt * 311.7) * 43758.5453;
-  return s - Math.floor(s);
-}
 
 interface Spot {
   x: number;
@@ -23,22 +19,64 @@ interface Spot {
   r: number;
 }
 
-/** Random land spots (deterministic), away from plots, decorations and paths. */
+/**
+ * Poisson-disk scattering on land: nothing crowds, meadows thicken and thin out
+ * with the noise, and plots, decorations and paths stay clear.
+ */
 function scatter(count: number, radius: number, avoid: [number, number][], paths: [number, number][], minH: number, maxH: number, salt: number, patchy = 0.35): Spot[] {
-  const out: Spot[] = [];
-  for (let i = 0; out.length < count && i < count * 6; i++) {
-    const a = hash(i, salt) * Math.PI * 2;
-    const d = Math.sqrt(hash(i, salt + 1)) * radius;
-    const x = Math.cos(a) * d, z = Math.sin(a) * d;
-    const y = islandHeight(x, z, radius);
-    if (y < minH || y > maxH) continue;
-    if (noise2(x * 0.5 + salt, z * 0.5) < patchy) continue; // meadow patches instead of a carpet
-    if (avoid.some(([ax, az]) => Math.hypot(x - ax, z - az) < 0.7)) continue;
-    if (paths.length && pathAt(x, z, paths) > 0.35) continue;
-    out.push({ x, y, z, r: hash(i, salt + 2) });
-  }
-  return out;
+  if (!count) return [];
+  const usual = Math.sqrt((Math.PI * radius * radius * 0.5) / count) * 0.82;
+  return poissonDisk({
+    radius, count, seed: salt,
+    gap: (x, z) => {
+      const y = islandHeight(x, z, radius);
+      if (y < minH || y > maxH) return 0;
+      const n = noise2(x * 0.5 + salt, z * 0.5);
+      if (n < patchy) return 0;
+      if (avoid.some(([ax, az]) => (x - ax) ** 2 + (z - az) ** 2 < 0.5)) return 0;
+      if (paths.length && pathAt(x, z, paths) > 0.35) return 0;
+      return usual * (1.35 - (n - patchy) * 0.9); // denser in the heart of a meadow
+    },
+  }).map((p) => ({ ...p, y: islandHeight(p.x, p.z, radius) }));
 }
+
+/** Two crossed cards that carry a masked wild plant. */
+const weedCards = () =>
+  cached("weed-cards", () => {
+    const pos: number[] = [], uv: number[] = [], nor: number[] = [], sway: number[] = [], col: number[] = [], index: number[] = [];
+    [0.3, 1.9].forEach((a, k) => {
+      for (const [x, y] of [[-0.5, 0], [0.5, 0], [0.5, 1], [-0.5, 1]]) {
+        pos.push(Math.cos(a) * x, y, Math.sin(a) * x);
+        uv.push(x + 0.5, y);
+        nor.push(0, 1, 0);
+        sway.push(y * 0.14);
+        col.push(...[0, 0, 0].map(() => 0.7 + y * 0.45));
+      }
+      const v = k * 4;
+      index.push(v, v + 1, v + 2, v, v + 2, v + 3);
+    });
+    const g = new THREE.BufferGeometry();
+    g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+    g.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
+    g.setAttribute("normal", new THREE.Float32BufferAttribute(nor, 3));
+    g.setAttribute("sway", new THREE.Float32BufferAttribute(sway, 1));
+    g.setAttribute("color", new THREE.Float32BufferAttribute(col, 3));
+    g.setIndex(index);
+    return g;
+  });
+/** Wild plants per season: how many, and their colours */
+const WEEDS: Record<Season, { count: number; colors: string[] }> = {
+  spring: { count: 90, colors: ["#8fd65f", "#a7de72", "#e7a6cf"] },
+  summer: { count: 90, colors: ["#6fbf4d", "#8fcf5a", "#d9c25a"] },
+  autumn: { count: 80, colors: ["#d08a3a", "#b9702e", "#c9a24a"] },
+  winter: { count: 34, colors: ["#b8b3a4", "#d5dbe0"] },
+};
+const placeWeed = (o: THREE.Object3D, b: Spot) => {
+  o.position.set(b.x, b.y - 0.02, b.z);
+  o.rotation.set(0, b.r * 9, 0);
+  const h = 0.38 + b.r * 0.34;
+  o.scale.set(h * 0.95, h, h * 0.95);
+};
 
 /** Five curved blades in one tuft: dark at the root, light at the tip. */
 const tuft = () =>
@@ -123,9 +161,12 @@ export function Vegetation({ radius, avoid, paths, season, look, grassCount, flo
   const stones = useMemo(() => scatter(46, radius * 1.02, avoid, [], 0.0, 0.35, 97), [radius, avoid]);
   const litter = LITTER[season];
   const bits = useMemo(() => scatter(Math.round(litter.count * detail), radius, avoid, [], 0.2, 1.6, 131, 0.2), [litter, detail, radius, avoid]);
+  const wild = WEEDS[season];
+  const weeds = useMemo(() => scatter(Math.round(wild.count * detail), radius, avoid, paths, 0.38, 1.6, 211, 0.4), [wild, detail, radius, avoid, paths]);
   const style = useMemo(
     () => ({
       grass: (c: THREE.Color, b: Spot) => void c.set(look.blade).offsetHSL((b.r - 0.5) * 0.04, 0, (b.r - 0.5) * 0.12),
+      weed: (c: THREE.Color, b: Spot, i: number) => void c.set(wild.colors[i % wild.colors.length]).offsetHSL(0, 0, (b.r - 0.5) * 0.08),
       bit: (c: THREE.Color, _: Spot, i: number) => void c.set(litter.colors[i % litter.colors.length]),
       placeBit: (o: THREE.Object3D, b: Spot) => {
         o.position.set(b.x, b.y + 0.015, b.z);
@@ -133,11 +174,12 @@ export function Vegetation({ radius, avoid, paths, season, look, grassCount, flo
         o.scale.setScalar(litter.size[0] + b.r * litter.size[1]);
       },
     }),
-    [look, litter, season]
+    [look, litter, season, wild]
   );
   return (
     <>
       <Scattered spots={blades} shape={tuft()} material={bladeMaterial()} place={placeGrass} colorOf={style.grass} />
+      <Scattered spots={weeds} shape={weedCards()} material={weedMaterial()} place={placeWeed} colorOf={style.weed} />
       <Scattered spots={blooms} shape={blossom()} material={foliageMaterial()} place={placeFlower} colorOf={flowerColor} />
       <Scattered spots={stones} shape={stone()} material={stoneMaterial()} place={placeStone} shadows />
       <Scattered spots={bits} shape={model(`litter|${season}`, litter.shapes)} material={solidMaterial()} place={style.placeBit} colorOf={style.bit} />

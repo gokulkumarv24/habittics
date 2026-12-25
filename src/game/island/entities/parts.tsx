@@ -40,7 +40,8 @@ export const PartBatch = memo(function PartBatch({ placements, onPick }: { place
       base.rotation.set(0, pl.rot, 0);
       base.updateMatrix();
       for (const part of pl.parts) {
-        const m = mat(part.c, part.o);
+        const wear = part.o?.emissive || part.o?.flat === false ? undefined : part.g === geo.box() ? "box" : part.g === geo.cylinder(8) || part.g === geo.taper(8) || part.g === geo.taper(6) ? "round" : undefined;
+        const m = mat(part.c, wear ? { ...part.o, wear } : part.o);
         const key = `${part.g.uuid}|${m.uuid}`;
         let entry = map.get(key);
         if (!entry) map.set(key, (entry = { g: part.g, m, matrices: [], owner: [] }));
@@ -142,8 +143,7 @@ export const DECOR_PARTS: Record<string, Part[]> = {
   campfire: [
     ...Array.from({ length: 7 }, (_, i) => gem("#94a3b8", 0.09, [Math.cos(i * 0.9) * 0.3, 0.05, Math.sin(i * 0.9) * 0.3])),
     ...[0, 1.05, 2.1].map((a) => cyl(DARK, [0.05, 0.46, 0.05], [0, 0.1, 0], [Math.PI / 2, 0, a])),
-    cone("#f97316", [0.15, 0.42, 0.15], [0, 0.32, 0], GLOW("#f97316", 1.6)),
-    cone("#fde047", [0.08, 0.26, 0.08], [0.03, 0.27, 0.05], GLOW("#facc15", 2)),
+    cone("#fdba4d", [0.07, 0.2, 0.07], [0, 0.2, 0], GLOW("#f97316", 1.8)), // glowing heart; the flames are particles
   ],
   picnic: [
     box("#ef4444", [1, 0.03, 1], [0, 0.05, 0]),

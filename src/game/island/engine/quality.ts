@@ -20,6 +20,8 @@ export interface QualitySettings {
   /** Softbox reflections */
   studio: boolean;
   mist: number;
+  /** Stars at night */
+  stars: number;
   /** Visible sunbeams */
   shafts: number;
   /** Contact-hardening shadows and a mirrored island in the sea */
@@ -27,9 +29,9 @@ export interface QualitySettings {
 }
 
 export const QUALITY: Record<Quality, QualitySettings> = {
-  low: { dpr: [1, 1.3], shadowMap: 512, grass: 500, flowers: 90, detail: 0.5, film: null, cloudSteps: 0, studio: false, mist: 0, shafts: 0, cinematic: false },
-  medium: { dpr: [1, 1.6], shadowMap: 1024, grass: 1100, flowers: 180, detail: 0.8, film: { focus: "tilt", samples: 0, scale: 0.85 }, cloudSteps: 7, studio: false, mist: 7, shafts: 6, cinematic: false },
-  high: { dpr: [1, 1.75], shadowMap: 2048, grass: 2000, flowers: 280, detail: 1, film: { focus: "lens", samples: 4, scale: 1 }, cloudSteps: 20, studio: true, mist: 16, shafts: 10, cinematic: true },
+  low: { dpr: [1, 1.3], shadowMap: 512, grass: 500, flowers: 90, detail: 0.5, film: null, cloudSteps: 0, studio: false, mist: 0, shafts: 0, stars: 4000, cinematic: false },
+  medium: { dpr: [1, 1.6], shadowMap: 1024, grass: 1100, flowers: 180, detail: 0.8, film: { focus: "tilt", samples: 0, scale: 0.85 }, cloudSteps: 7, studio: false, mist: 7, shafts: 6, stars: 8000, cinematic: false },
+  high: { dpr: [1, 1.75], shadowMap: 2048, grass: 2000, flowers: 280, detail: 1, film: { focus: "lens", samples: 4, scale: 1 }, cloudSteps: 20, studio: true, mist: 16, shafts: 10, stars: 12000, cinematic: true },
 };
 
 /** High on a phone: every effect, sized for a small dense screen and a warm pocket. */

@@ -9,7 +9,7 @@ import { soundscape } from "./systems/soundscape";
  * and the DOM HUD. Hot values (movement vector, player position) live in refs
  * on the store and are mutated without re-rendering React.
  */
-export type CameraMode = "overview" | "explore" | "decorate";
+export type CameraMode = "overview" | "explore" | "decorate" | "sky";
 
 export interface Splash {
   x: number;
@@ -25,8 +25,12 @@ interface GameState {
   selectedId: string | null;
   nearbyId: string | null;
   /** What a creature is saying; `n` picks who says it */
+  /** Another moment to look at in the sky view; null = now */
+  time: { hours: number; days: number } | null;
   /** Measured frame rate, refreshed every few seconds */
   fps: number | null;
+  /** Everything is prepared and the first picture can be drawn */
+  ready: boolean;
   /** Resolution of the 3D picture, 0-1; null when it is drawn straight to the screen */
   renderScale: number | null;
   speech: { text: string; n: number } | null;
@@ -50,7 +54,9 @@ export const useGame = create<GameState>()((set) => ({
   mode: "overview",
   selectedId: null,
   nearbyId: null,
+  time: null,
   fps: null,
+  ready: false,
   renderScale: null,
   speech: null,
   setMode: (mode) => set({ mode }),

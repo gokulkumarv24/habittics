@@ -33,7 +33,7 @@ export function ventsOf(o: { radius: number; props: PropSpot[]; cold: boolean; w
   for (const p of o.props) {
     if (!getDecor(p.item)) continue;
     const y = ground(p.x, p.z, o.radius);
-    if (p.item === "campfire") out.push({ x: p.x, y: y + 0.55, z: p.z, kind: "smoke", size: 0.55 }, { x: p.x, y: y + 0.3, z: p.z, kind: "embers", size: 0.9 });
+    if (p.item === "campfire") out.push({ x: p.x, y: y + 0.55, z: p.z, kind: "smoke", size: 0.55 }, { x: p.x, y: y + 0.3, z: p.z, kind: "embers", size: 0.9 }, { x: p.x, y: y + 0.24, z: p.z, kind: "flame", size: 0.95 });
     if (p.item === "house") { const [x, z] = turned(p, 0.4, -0.15); out.push({ x, y: y + 1.75, z, kind: "smoke", size: 0.6 }); }
     if (p.item === "fountain") out.push({ x: p.x, y: y + 0.8, z: p.z, kind: "steam", size: 0.4 });
     if (p.item === "pond" && o.cold) out.push({ x: p.x, y: y + 0.1, z: p.z, kind: "steam", size: 0.8 });

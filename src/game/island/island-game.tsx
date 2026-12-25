@@ -19,6 +19,7 @@ import { IslandStage, plotPosition, WEATHER_LABEL, type IslandView } from "./isl
 import { emitSplash, speak, useGame } from "./store";
 import { DecorateBar } from "./ui/decorate-bar";
 import { Hud } from "./ui/hud";
+import { SkyPanel } from "./ui/sky-panel";
 import { TimeLapse } from "./ui/time-lapse";
 
 const NO_HABITS: HabitListItem[] = [];
@@ -115,11 +116,12 @@ export default function IslandGame() {
   const habitData = habitsQ.data, week = weekQ.data, garden = gardenQ.data, doneGoals = goalsQ.data, characters = charactersQ.data;
   // Anything the island can't be drawn without that failed to load
   const stuck = [habitsQ, weekQ, gardenQ, goalsQ, charactersQ].filter((q) => q.isError && !q.data);
-  const { data: island, isError: islandFailed } = trpc.island.overview.useQuery({ dateKey: today, tz: TZ() });
+  const { data: island, isError: islandFailed, isFetchedAfterMount: islandFresh } = trpc.island.overview.useQuery({ dateKey: today, tz: TZ() });
   const [lapse, setLapse] = useState<number | null>(null);
   const history = trpc.island.history.useQuery({ dateKey: today, tz: TZ() }, { enabled: false });
   const deco = useDecorating(island?.decor ?? NO_DECOR, today);
   const { setStatus, refresh } = useHabitActions();
+  const skyView = useGame((s) => s.mode === "sky");
   const growing = useFocusGrowth();
 
   const habits = habitData ?? NO_HABITS;
@@ -164,7 +166,7 @@ export default function IslandGame() {
 
   // Creatures greet you, and now and then say something
   const ready = !!habitData && !!garden && !!week && !!doneGoals && !!characters && (!!island || islandFailed);
-  const calm = lapse === null && !deco.draft;
+  const calm = lapse === null && !deco.draft && !skyView;
   useEffect(() => {
     if (!ready || !calm) return;
     const moment = () => (new Date().getHours() < 6 || new Date().getHours() >= 21 ? "night" : "idle") as "night" | "idle";
@@ -228,6 +230,8 @@ export default function IslandGame() {
     >
       {(controls) => lapse !== null ? (
         <TimeLapse keys={frames.map((f) => f.key)} index={lapse} onIndex={setLapse} getCanvas={controls.getCanvas} onClose={() => setLapse(null)} />
+      ) : skyView ? (
+        <SkyPanel />
       ) : deco.draft ? (
         <DecorateBar
           draft={deco.draft}
@@ -263,7 +267,7 @@ export default function IslandGame() {
           onSet={(h, s) => act(h, s)}
           quest={island?.quest ?? null}
           builds={island?.builds ?? []}
-          onDecorate={island ? deco.open : null}
+          onDecorate={island && islandFresh ? deco.open : null} // not from the copy kept on this device: saving that would undo newer changes
           onTimeLapse={playLapse}
           lapseLoading={history.isFetching}
         />

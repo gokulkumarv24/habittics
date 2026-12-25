@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { geo } from "../engine/assets";
 import { model, type Shape, type V3 } from "../engine/merge";
-import { growTree, leafCards } from "./fractal";
+import { growTree, leafCards, stripCards } from "./fractal";
 
 /** Rough height of a plant at each growth stage (0-5). */
 const H = [0.3, 0.5, 0.95, 1.45, 1.95, 2.45];
@@ -37,9 +37,22 @@ const tree = (species: string, stage: number) => {
   const t = TREES[species];
   return growTree({ height: H[stage] * (species === "cherry" ? 0.86 : 0.92), width: 0.045 + stage * 0.02, depth: stage >= 4 ? 3 : 2, spread: t.spread, lean: t.lean, bark: t.bark, barkTip: t.barkTip, seed: t.seed });
 };
-/** The crown of a tree, or null for plants that have none. */
+/** Leaves drawn as masked cards: the crown of a tree or the fronds of a fern. Null for the rest. */
 export function crownModel(species: string, stage: number, leaf: string, bloom: string, snow: number): THREE.BufferGeometry | null {
-  if (!TREES[species] || stage < 2) return null;
+  if (stage < 2) return null;
+  if (species === "fern")
+    return stripCards(`fern|${stage}|${leaf}`, snow * 0.6, () => {
+      const n = 6 + stage * 2, len = 0.4 + stage * 0.2;
+      return Array.from({ length: n }, (_, i) => {
+        const a = i * 2.4, inner = i / n, reach = len * (0.95 - inner * 0.5), rise = len * (0.5 + inner * 0.75);
+        const path = Array.from({ length: 5 }, (_, k) => {
+          const t = k / 4;
+          return new THREE.Vector3(Math.cos(a) * reach * t, 0.1 + Math.sin(t * Math.PI * (0.72 - inner * 0.2)) * rise, Math.sin(a) * reach * t);
+        });
+        return { path, width: len * 0.3, low: shade(leaf, -0.04), high: shade(leaf, 0.16) };
+      });
+    });
+  if (!TREES[species]) return null;
   const blossoming = species === "cherry" ? (stage >= 5 ? 0.9 : stage >= 4 ? 0.4 : 0) : 0;
   const c = blend(leaf, bloom, blossoming);
   return leafCards(`${species}|${stage}|${leaf}|${bloom}|${snow}`, () => ({
@@ -58,17 +71,8 @@ const seedling: Build = (stage, leaf) =>
 const MODELS: Record<string, Build> = {
   // Round, friendly tree; its leaves come from crownModel
   sprout: (s) => tree("sprout", s).wood,
-  // Fountain of arching fronds
-  fern: (s, leaf) => {
-    const n = 5 + s * 2, len = 0.32 + s * 0.17;
-    return around(n, (a, i) => {
-      const reach = len * (i % 2 ? 1 : 0.72), rise = len * (i % 2 ? 0.75 : 1.15);
-      return Array.from({ length: 5 }, (_, j) => {
-        const t = (j + 0.5) / 5;
-        return leafOut(leaf, a + (i % 2) * 0.1, reach * t * 0.9, 0.08 + Math.sin(t * Math.PI * 0.62) * rise * 0.9, reach * 0.34, 0.085 * (1.25 - t * 0.7) * (1 + s * 0.1), 0.35 + t * 1.6, 0.12);
-      });
-    });
-  },
+  // Only the crown bud; the fronds are fractal cards from crownModel
+  fern: (s, leaf) => around(5, (a) => leafOut(leaf, a, 0.02, 0.06, 0.12 + s * 0.03, 0.04, 0.3, 0.05)),
   // A bunch of cups on slim stems
   tulip: (s, leaf, bloom) => {
     const n = [0, 0, 2, 4, 6, 9][s], h = 0.4 + s * 0.13, open = s >= 5;
@@ -159,9 +163,20 @@ export const dropModel = () =>
     { g: geo.cone(12), c: "#4fc3f7", tip: "#c8f0ff", s: [0.112, 0.2, 0.112], p: [0, 0.15, 0], smooth: true },
   ]);
 
-/** Pine for the focus grove; `color` follows the season. */
+/** Pine for the focus grove; `color` follows the season. A slim dark core inside feathery branches. */
 export const pineModel = (color: string, snow: number) =>
   model(`pine|${color}`, () => [
     { g: geo.taper(6), c: "#5a3a22", tip: "#7a5230", s: [0.08, 0.7, 0.08], p: [0, 0.35, 0] },
-    ...([[0.56, 0.46, 0.55], [0.86, 0.38, 0.5], [1.14, 0.29, 0.44], [1.4, 0.18, 0.36]] as const).map(([y, r, h], i): Shape => ({ g: geo.cone(8), c: shade(color, -0.06), tip: shade(color, 0.06 + i * 0.015), s: [r, h, r], p: [0, y, 0], r: [0, i * 0.4, 0], rough: 0.07, sway: 0.03 })),
-  ], snow);
+    ...PINE_TIERS.map(([y, r, h], i): Shape => ({ g: geo.cone(7), c: shade(color, -0.12), tip: shade(color, -0.03), s: [r * 0.74, h, r * 0.74], p: [0, y, 0], r: [0, i * 0.4, 0], rough: 0.07, sway: 0.03 })),
+  ], snow * 0.7);
+const PINE_TIERS = [[0.56, 0.46, 0.55, 9], [0.86, 0.38, 0.5, 8], [1.14, 0.29, 0.44, 7], [1.4, 0.18, 0.36, 5]] as const;
+export const pineNeedles = (color: string, snow: number) =>
+  stripCards(`pine|${color}`, snow * 0.75, () =>
+    PINE_TIERS.flatMap(([y, r, h, n], tier) =>
+      Array.from({ length: n }, (_, i) => {
+        const a = (i / n) * Math.PI * 2 + tier * 0.7, x = Math.cos(a), z = Math.sin(a), top = y + h * 0.22, out = r * 1.28;
+        const path = [0, 0.55, 1].map((t) => new THREE.Vector3(x * (0.02 + out * t), top - h * (0.18 * t + 0.42 * t * t), z * (0.02 + out * t)));
+        return { path, width: r * 0.52, low: shade(color, -0.05), high: shade(color, 0.1 + tier * 0.015) };
+      })
+    )
+  );

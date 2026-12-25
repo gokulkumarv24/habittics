@@ -67,11 +67,13 @@ const fragment = /* glsl */ `
 `;
 
 export type Weather = "sunny" | "partly" | "cloudy" | "rainy" | "fresh";
-export const CLOUD_COUNT: Record<Weather, number> = { sunny: 3, partly: 5, fresh: 5, cloudy: 8, rainy: 10 };
-export const isDark = (w: Weather) => w === "rainy" || w === "cloudy";
+const CLOUD_COUNT: Record<Weather, number> = { sunny: 3, partly: 5, fresh: 5, cloudy: 8, rainy: 10 };
+/** How much of the sky the high, painted clouds take */
+export const COVER: Record<Weather, number> = { sunny: 0.92, partly: 1.08, fresh: 1, cloudy: 1.4, rainy: 1.7 };
+const isDark = (w: Weather) => w === "rainy" || w === "cloudy";
 
 /** Raymarched clouds: each one is a small box the shader walks through. */
-export function VolumeClouds({ weather, mood, sun, steps, reducedMotion }: { weather: Weather; mood: Mood; sun: [number, number, number]; steps: number; reducedMotion: boolean }) {
+export function VolumeClouds({ weather, mood, sun, steps, night, reducedMotion }: { /** 0 day, 1 deep night */ night: number; weather: Weather; mood: Mood; sun: [number, number, number]; steps: number; reducedMotion: boolean }) {
   const count = CLOUD_COUNT[weather], dark = isDark(weather);
   const mesh = useRef<THREE.InstancedMesh>(null);
   const o = useMemo(() => new THREE.Object3D(), []);
@@ -90,16 +92,18 @@ export function VolumeClouds({ weather, mood, sun, steps, reducedMotion }: { wea
     u.uLit.value.set(mood.fill).multiplyScalar(mood.fillPower * 0.2).add(sunlight).multiplyScalar(dark ? 0.55 : 1);
     u.uShade.value.set(mood.fill).multiplyScalar(mood.fillPower * 0.34).add(new THREE.Color(mood.horizon).multiplyScalar(0.16)).multiplyScalar(dark ? 0.5 : 1);
     u.uCover.value = dark ? 1 : 0.85;
-  }, [material, mood, sun, dark]);
+    // At night clouds are dim grey shapes against the stars
+    for (const c of [u.uLit.value, u.uShade.value]) c.lerp(new THREE.Color().setScalar((c.r + c.g + c.b) / 3), night * 0.55).multiplyScalar(1 - night * 0.72);
+  }, [material, mood, sun, dark, night]);
   useLayoutEffect(() => () => material.dispose(), [material]);
   useFrame((_, raw) => {
     if (!mesh.current) return;
     if (!reducedMotion) clock.current += clampDelta(raw);
     for (let i = 0; i < count; i++) {
-      const span = 72, x = ((((i * 37) % span) + clock.current * (0.25 + (i % 3) * 0.12)) % span) - span / 2;
-      const grow = (1 + (i % 4) * 0.3) * Math.min(1, (span / 2 - Math.abs(x)) / 6); // melt in and out at the ends
-      o.position.set(x, 9.5 + (i % 3) * 1.8, -15 - ((i * 53) % 22)); // behind the island, clear of the plants
-      o.scale.set(8.5 * grow, 4.4 * grow, 6 * grow);
+      const span = 190, x = ((((i * 71 + 20) % span) + clock.current * (0.5 + (i % 3) * 0.24)) % span) - span / 2;
+      const grow = (1 + (i % 4) * 0.3) * Math.min(1, (span / 2 - Math.abs(x)) / 15); // melt in and out at the ends
+      o.position.set(x, 27 + (i % 3) * 8, -48 - ((i * 53) % 30)); // high over the sea, well behind the island
+      o.scale.set(24 * grow, 11 * grow, 16 * grow);
       o.updateMatrix();
       mesh.current.setMatrixAt(i, o.matrix);
     }

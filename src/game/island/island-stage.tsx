@@ -20,12 +20,14 @@ import { geo, mat } from "./engine/assets";
 import { Dock, ground, lanternSpots, Lanterns, Lighthouse, lighthouseSpot, Monuments, monumentSpots, Rainbow, Windmill, windmillSpot } from "./entities/landmarks";
 import { Grove, PineTree } from "./entities/pines";
 import { setLamps, ventsOf } from "./entities/lamps";
-import { uCloudShade, uKey } from "./engine/surface";
+import { uCloudShade, uGiLight, uGround, uKey, uSunColor, uSunDir } from "./engine/surface";
+import { bakeGi, type Bouncer } from "./world/gi";
 import { ISLAND_FRAME } from "./ui/loading";
 import { useGame } from "./store";
 import { CameraRig } from "./systems/camera-rig";
 import { resolveCollisions, SpatialGrid, type Circle } from "./systems/colliders";
 import { Film } from "./systems/film";
+import { WarmUp } from "./systems/warm-up";
 import { Mirror, NO_MIRROR } from "./systems/mirror";
 import { installSoftShadows } from "./engine/soft-shadows";
 import { useKeyboardInput } from "./systems/input";
@@ -37,8 +39,9 @@ import { Lighting } from "./world/lighting";
 import { Sea } from "./world/sea";
 import { LampHalos, SunShafts } from "./world/shafts";
 import { SeasonParticles } from "./world/season-particles";
-import { VolumeClouds } from "./world/clouds";
-import { Clouds, SkyDome } from "./world/sky";
+import { COVER, VolumeClouds } from "./world/clouds";
+import { Heavens, NAMES, type SkyBody } from "./world/heavens";
+import { direction, lightHours, phaseAngle, placeFromClock, sunTimes, throughLens, whereIs, type BodyId, type Vec } from "@/lib/ephemeris";
 import { Studio } from "./world/studio";
 import { Mist, Vapour } from "./world/vapour";
 import { Terrain } from "./world/terrain";
@@ -121,6 +124,35 @@ function useDocumentFlag(event: "visibilitychange" | "fullscreenchange", read: (
   return flag;
 }
 
+const IDS = Object.keys(NAMES) as BodyId[];
+/** The real sky for a moment: positions, phases, and the light that belongs to it. */
+function useSky(hours: number, days: number, squeeze: number) {
+  return useMemo(() => {
+    const midnight = new Date();
+    midnight.setHours(0, 0, 0, 0);
+    midnight.setDate(midnight.getDate() + days);
+    const start = midnight.getTime(), time = start + hours * 3_600_000, place = placeFromClock(midnight.getTimezoneOffset());
+    const seen = IDS.map((id) => ({ id, ...whereIs(id, time, place) })), sunReal = seen[IDS.indexOf("sun")], moonReal = seen[IDS.indexOf("moon")];
+    const sun = throughLens(sunReal.alt, sunReal.az, squeeze), moon = throughLens(moonReal.alt, moonReal.az, squeeze);
+    const bodies: SkyBody[] = seen.map((b) => {
+      const p = throughLens(b.alt, b.az, squeeze), a = (phaseAngle(b.id, time) * Math.PI) / 180;
+      const dx = sun.azimuth - p.azimuth, dy = sun.elevation - p.elevation, l = Math.hypot(dx, dy) || 1;
+      return { id: b.id, ...p, light: [(dx / l) * Math.sin(a), (dy / l) * Math.sin(a), Math.cos(a)] };
+    });
+    const sunUp = sunReal.alt > -4;
+    const lamp = sunUp ? { at: sun, alt: sunReal.alt } : { at: moonReal.alt > 3 ? moon : { azimuth: 25, elevation: 14 }, alt: Math.max(30, moonReal.alt) };
+    const side = (((lamp.at.azimuth * 0.54) / squeeze) * Math.PI) / 180;
+    return {
+      bodies,
+      lightHours: lightHours(hours, sunTimes(start, place)),
+      dark: THREE.MathUtils.clamp((-sunReal.alt - 3) / 10, 0, 1),
+      light: [Math.sin(side) * 24, 9 + (Math.max(0, lamp.alt) / 90) * 26, -Math.cos(side) * 11] as Vec,
+      glitter: direction(lamp.at.azimuth, Math.max(2, lamp.at.elevation)),
+      dayKey: localDateKey(new Date(time)),
+    };
+  }, [hours, days, squeeze]);
+}
+
 /** Local time as fractional hours, refreshed every five minutes. */
 function useHours() {
   const read = () => new Date().getHours() + new Date().getMinutes() / 60;
@@ -138,6 +170,7 @@ const mix = (color: string, tint: string, amount: number) => `#${new THREE.Color
 export function IslandStage({ view, edit, locked = false, onInteract, children }: { view: IslandView; edit?: StageEdit; locked?: boolean; onInteract: (id: string) => void; children: (c: StageControls) => React.ReactNode }) {
   const wrapper = useRef<HTMLDivElement>(null);
   const touch = useMedia("(pointer: coarse)");
+  const tall = useMedia("(orientation: portrait)");
   const reducedMotion = useMedia("(prefers-reduced-motion: reduce)");
   const visible = useDocumentFlag("visibilitychange", () => document.visibilityState === "visible");
   const fullscreen = useDocumentFlag("fullscreenchange", () => !!document.fullscreenElement);
@@ -162,6 +195,7 @@ export function IslandStage({ view, edit, locked = false, onInteract, children }
   const [ceiling] = useState(() => detectCeiling(touch));
   const [smoothEdges] = useState(tier !== "low"); // fixed once the canvas exists
 
+  const ready = useGame((s) => s.ready);
   const mode = useGame((s) => s.mode);
   const selectedId = useGame((s) => s.selectedId);
   const nearbyId = useGame((s) => s.nearbyId);
@@ -172,10 +206,15 @@ export function IslandStage({ view, edit, locked = false, onInteract, children }
   useEffect(() => () => useGame.setState({ mode: "overview", selectedId: null, nearbyId: null, speech: null }), []);
 
   const { level, weather, plots, goals, cast, pines, growing, decor, flowers, visitor, builds } = view;
-  const hours = useHours();
+  const clockHours = useHours();
+  const picked_ = useGame((s) => s.time);
+  const sky3 = useSky(picked_?.hours ?? clockHours, picked_?.days ?? 0, tall ? 0.2 : 0.36); // a phone sees less to the sides
+  // The light follows the real Sun: `hours` is the clock, stretched to today's sunrise and sunset
+  const hours = sky3.lightHours;
   const sky = useMemo(() => skyFor(hours), [hours]);
   const night = sky.phase === "night";
-  const moon: [number, number, number] = useMemo(() => (night ? [10, 18, 10] : sky.sun), [night, sky]);
+  // Shadows and highlights come from where the Sun (or the Moon) really is
+  const moon: Vec = sky3.light;
   const radius = islandRadiusFor(level);
   const has = useMemo(() => new Set(unlockedDecorations(level)), [level]);
 
@@ -183,7 +222,7 @@ export function IslandStage({ view, edit, locked = false, onInteract, children }
     const saved = localStorage.getItem(SEASON_KEY);
     return SEASONS.find((s) => s === saved) ?? "auto";
   });
-  const season = choice === "auto" ? seasonOf(view.dayKey ?? localDateKey()) : choice;
+  const season = choice === "auto" ? seasonOf(view.dayKey ?? sky3.dayKey) : choice;
   const look = SEASON_LOOK[season];
   const mood = useMemo(() => moodFor(hours, season), [hours, season]);
   const stormy = weather === "rainy";
@@ -260,8 +299,33 @@ export function IslandStage({ view, edit, locked = false, onInteract, children }
   }, [radius, placed, has, glow, night, weather, stormy]);
   useEffect(() => {
     // High has real reflections of the softbox; the others get this cheap stand-in
-    uKey.value.set(mood.sun).multiplyScalar(q.studio ? 0 : mood.sunPower * 0.085);
+    uKey.value.set(mood.sun).multiplyScalar(q.studio ? 0 : mood.sunPower * 0.15);
   }, [mood, q.studio]);
+  const pineColor = mix("#2f8f4e", look.leafTint, season === "winter" ? 0.4 : 0);
+  // Anything that changes a shadow-casting shape
+  const shadowKey = `${radius}|${goals.length}|${pines}|${Math.floor((growing ?? 0) * 8)}|${[...has].join()}|${plots.map((p) => `${p.id}${p.stage}${p.species}${p.hidden ? 0 : 1}`).join()}|${placed.map((p) => `${p.item}${p.x.toFixed(2)},${p.z.toFixed(2)},${p.rot}`).join()}|${flowers}|${builds.map((b) => b.kind + b.fraction).join()}`;
+  // Global illumination: who stands where, how tall, and in which colour
+  useEffect(() => {
+    const items: Bouncer[] = plots.flatMap((p, i) => {
+      if (p.hidden) return [];
+      const [x, z] = spots[i], sp = getSpecies(p.species);
+      if (p.crystal) return [{ x, z, r: 0.45, h: 1, color: "#2dd4bf" }];
+      return [{ x, z, r: 0.3 + p.stage * 0.09, h: 0.3 + p.stage * 0.42, color: p.stage >= 5 && sp.id !== "sprout" ? sp.bloom : mix(sp.leaf, look.leafTint, look.leafMix) }];
+    });
+    for (const [x, z] of planted) items.push({ x, z, r: 0.45, h: 1.5, color: look.snow ? "#b9c9cc" : pineColor });
+    for (const p of placed) if (!p.flat) items.push({ x: p.x, z: p.z, r: p.r * 0.85, h: PROP_LOOK[p.item]?.[0] ?? 0.6, color: PROP_LOOK[p.item]?.[1] ?? "#b6c0cc" });
+    if (has.has("windmill")) { const [x, z] = windmillSpot(radius); items.push({ x, z, r: 0.6, h: 2.6, color: "#f0ece4" }); }
+    if (has.has("lighthouse")) { const [x, z] = lighthouseSpot(radius); items.push({ x, z, r: 0.45, h: 2.8, color: "#f3c9c9" }); }
+    for (const [x, z] of monumentSpots(goals.length, radius)) items.push({ x, z, r: 0.35, h: 1.6, color: "#d5dbe4" });
+    bakeGi(items, radius);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [shadowKey, look]);
+  useEffect(() => {
+    uGround.value.set(look.lush);
+    uSunDir.value.set(...sky3.glitter).normalize();
+    uSunColor.value.set(mood.sun).multiplyScalar(mood.sunPower * (night ? 0.08 : 0.2));
+    uGiLight.value.set(mood.sun).multiplyScalar(mood.sunPower * 0.2).add(new THREE.Color(mood.fill).multiplyScalar(mood.fillPower * 0.08));
+  }, [look, moon, mood, night]);
   const cold = season === "winter" || hours < 8 || night;
   const lily = plots.map((p, i) => (p.species === "lotus" && p.stage >= 2 && !p.hidden && !p.crystal ? i : "")).join();
   const vents = useMemo(() => ventsOf({ radius, props: placed, cold, warmWater: lily.split(",").filter(Boolean).map((i) => ({ x: spots[+i][0], z: spots[+i][1] })) }), [radius, placed, cold, lily, spots]);
@@ -279,11 +343,8 @@ export function IslandStage({ view, edit, locked = false, onInteract, children }
     lastTap.current = { t: now, x, z };
   };
   const picked = edit && edit.selected !== null ? placed[edit.selected] : undefined;
-  const pineColor = mix("#2f8f4e", look.leafTint, season === "winter" ? 0.4 : 0);
 
   const activeIndex = plots.findIndex((p) => p.id === activeId);
-  // Anything that changes a shadow-casting shape
-  const shadowKey = `${radius}|${goals.length}|${pines}|${Math.floor((growing ?? 0) * 8)}|${[...has].join()}|${plots.map((p) => `${p.id}${p.stage}${p.species}${p.hidden ? 0 : 1}`).join()}|${placed.map((p) => `${p.item}${p.x.toFixed(2)},${p.z.toFixed(2)},${p.rot}`).join()}|${flowers}|${builds.map((b) => b.kind + b.fraction).join()}`;
   const me = cast[0] ?? { color: "#16a34a", stage: 1 };
 
   return (
@@ -300,15 +361,15 @@ export function IslandStage({ view, edit, locked = false, onInteract, children }
       >
         <Ticker still={reducedMotion} />
         <Governor tier={tier} auto={quality === "auto"} ceiling={learned?.ceiling === "medium" ? "medium" : ceiling} onTier={(t) => (remember(tier, t), setAutoTier(t))} />
-        <fog attach="fog" args={[mood.horizon, 45, 150]} />
-        <SkyDome mood={mood} sun={moon} night={night} still={reducedMotion} />
+        <fog attach="fog" args={[mood.horizon, 90, 240]} />
+        <Heavens mood={mood} bodies={sky3.bodies} named={mode === "sky"} night={sky3.dark} stars={q.stars} still={reducedMotion} cloudy={stormy} cover={COVER[weather]} />
         <Lighting mood={mood} sun={moon} studio={q.studio} shadowMapSize={q.shadowMap} signature={`${shadowKey}|${season}`} />
         <group onClick={edit ? tapGround : locked ? undefined : tapLand}>
           <Terrain radius={radius} look={look} spots={paths} />
         </group>
-        <Sea radius={radius} mood={mood} sun={moon} />
+        <Sea radius={radius} mood={mood} sun={sky3.glitter} />
         <Vegetation radius={radius} avoid={bare} paths={paths} season={season} look={look} grassCount={season === "winter" ? Math.round(q.grass * 0.3) : q.grass} flowerCount={Math.round(q.flowers * look.flowers)} detail={q.detail} />
-        {q.cloudSteps ? <VolumeClouds weather={weather} mood={mood} sun={moon} steps={q.cloudSteps} reducedMotion={reducedMotion} /> : <Clouds weather={weather} reducedMotion={reducedMotion} />}
+        {q.cloudSteps ? <VolumeClouds night={sky3.dark} weather={weather} mood={mood} sun={moon} steps={q.cloudSteps} reducedMotion={reducedMotion} /> : null}
         {q.studio && <Studio mood={mood} strength={night ? 0.4 : season === "winter" ? 0.3 : 0.42} />}
         {beams > 0.02 && <SunShafts mood={mood} sun={moon} amount={beams} radius={radius} count={touch ? Math.ceil(q.shafts / 2) : q.shafts} />}
         {glow > 0 && <Halos />}
@@ -364,8 +425,12 @@ export function IslandStage({ view, edit, locked = false, onInteract, children }
         {mode === "explore" && <Player color={me.color} stage={me.stage} radius={radius} grid={obstacleGrid} interactables={interactables} reducedMotion={reducedMotion} onInteract={onInteract} />}
         <SplashPool reducedMotion={reducedMotion} />
         {q.film && <Film key={tier} mood={mood} season={season} night={night || sky.phase === "dusk"} soft={mode === "overview"} depth={q.film.focus === "lens"} samples={q.film.samples} scale={q.film.scale} onUnsupported={() => { remember("high", "low"); setQuality("auto"); setAutoTier("low"); }} />}
+        <WarmUp film={!!q.film} />
         <CameraRig radius={radius} focus={mode === "overview" && activeIndex >= 0 ? positions[activeIndex] : null} reducedMotion={reducedMotion} />
       </Canvas>
+      <div aria-hidden={ready} className={cn("absolute inset-0 grid place-items-center bg-sky-200 dark:bg-slate-900 pointer-events-none transition-opacity duration-700", ready && "opacity-0")}>
+        {!ready && <p role="status" className="text-sm font-medium text-sky-900 dark:text-sky-100 motion-safe:animate-pulse">Getting your island ready…</p>}
+      </div>
 
       {children({
         touch,
@@ -392,6 +457,11 @@ export function IslandStage({ view, edit, locked = false, onInteract, children }
     </div>
   );
 }
+
+/** Height and main colour of each decoration, for bounced light */
+const PROP_LOOK: Record<string, [number, string]> = {
+  house: [1.6, "#d98a4a"], fence: [0.5, "#f1ece2"], bench: [0.6, "#9a6a3a"], mailbox: [0.8, "#dc2626"], arch: [1.4, "#f0a9c8"], fountain: [0.9, "#9cc7dd"], statue: [1.6, "#e2e8f0"], flowerbed: [0.3, "#f09abf"], campfire: [0.4, "#f59e4a"], pond: [0.12, "#58b7df"],
+};
 
 /** Flakes are sized in pixels, so they need the canvas height. */
 function Weathering(p: Omit<React.ComponentProps<typeof SeasonParticles>, "px">) {

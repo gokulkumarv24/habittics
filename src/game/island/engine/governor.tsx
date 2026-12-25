@@ -17,7 +17,7 @@ export function Governor({ tier, auto, ceiling, onTier }: { tier: Quality; auto:
   }, [tier, auto]);
   useFrame((_, dt) => {
     const w = win.current;
-    if (dt > 0.5) return; // coming back from a hidden tab
+    if (dt > 0.5 || !useGame.getState().ready) return; // coming back from a hidden tab, or not drawing yet
     w.frames.push(dt);
     w.time += dt;
     if (w.time < WINDOW_SEC) return;

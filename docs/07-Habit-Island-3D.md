@@ -82,9 +82,28 @@ World rules without any 3D code live in `src/lib/island.ts` and are unit-tested.
 The island runs edge to edge behind the navigation bar (`ISLAND_FRAME`). One menu
 button opens a sheet with every action, graphics and season. One finger turns, two
 fingers zoom towards that spot and move, a double tap flies there, and `ZoomPad` has
-buttons for the same. iPhones have no fullscreen for web pages, so the
+buttons for the same, plus one for the Sky view. iPhones have no fullscreen for web pages, so the
 `island-full` class hides the header and bar instead. Anything with `data-no-pull`
 is ignored by pull-to-refresh.
+
+## The sky and the solar system
+
+- `src/lib/ephemeris.ts` works out where the Sun, Moon and planets are for any date
+  and time (orbital elements, tested against real events such as eclipses and
+  conjunctions). `useSky` turns that into bodies, light direction, sea glitter,
+  Moon phase and season. Day and night follow today's sunrise and sunset.
+- **What is not to scale:** `throughLens` squeezes the 180° sky into a view a screen
+  can show and lowers what stands high; order, rising and setting stay true. Discs
+  are enlarged. The place is guessed from the time zone, at 20° north. The Milky
+  Way and the single stars are placed for looks, not from a catalogue.
+- `world/heavens.tsx` draws it: high feathered cloud and cumulus on the horizon
+  (each looks once towards the Sun, so it is lit and shaded like the land), planets
+  with relief, belts and rings, and a galaxy painted once by the graphics chip.
+- **Sky view** (telescope button, `ui/sky-panel.tsx`): names, and sliders for hour and day.
+- `systems/warm-up.tsx` prepares all shaders in the background before the first
+  picture. Without it the page freezes for several seconds on a first visit.
+  A loop count the compiler can't know (`uCount`) keeps Windows from unrolling the
+  galaxy shader, which alone took 3.5 seconds.
 
 ## Graphics quality
 
@@ -99,7 +118,8 @@ picture falls back to Low.
 | | Low | Medium | High |
 |---|---|---|---|
 | Film stage | Tone mapping only | FXAA, edge blur, bloom, grade | Multisampling, focus by real distance |
-| Clouds | Solid | Raymarched, 7 steps | 20 steps |
+| Clouds | Painted in the sky | Painted, plus raymarched (7 steps) | 20 steps |
+| Stars | 4,000 | 8,000 | 12,000 |
 | Softbox | Cheap wrap light | Cheap wrap light | Real reflections |
 | Shadows | Filtered | Filtered | PCSS: sharp at contact, soft further away |
 | GTAO, planar reflection | No | No | Yes |
@@ -138,6 +158,12 @@ cost more than drawing the island (38 against 54 fps).
 
 Measured on a basic laptop chip (Intel UHD), frame rate unlocked: about 100 fps on
 Medium with 35 draw calls. It was 103 draw calls before models were merged.
+
+| Even, natural scattering | `src/lib/poisson.ts`: Poisson disk sampling |
+| Ferns, needles, weeds | `entities/masks.ts`: fractal shapes drawn once, used as alpha masks |
+| Bounced light and grounding | `world/gi.ts`: a 64×64 map baked when the island changes |
+| Light through leaves, worn edges, rock veins | `Surface` options in `engine/surface.ts` |
+| Steam and fire that curl | `turbulenceTexture`, `world/vapour.tsx` |
 
 ## Performance techniques
 

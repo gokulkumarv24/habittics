@@ -43,6 +43,8 @@ export interface MatOpts {
   roughness?: number;
   opacity?: number;
   basic?: boolean;
+  /** Worn edges for unit boxes and cylinders */
+  wear?: "box" | "round";
 }
 
 /** One material per (colour, options) — shared across every mesh that needs it. */
@@ -63,7 +65,7 @@ export function mat(color: string, o: MatOpts = {}): THREE.Material {
           transparent,
           opacity: o.opacity ?? 1,
         });
-    if (!o.basic && !transparent) dress(m as THREE.MeshStandardMaterial, o.flat === false ? {} : { bump: 0.012, rough: 0.5, scale: 0.35 });
+    if (!o.basic && !transparent) dress(m as THREE.MeshStandardMaterial, o.flat === false ? {} : { bump: 0.012, rough: 0.5, scale: 0.35, wear: o.wear });
     materials.set(key, m);
   }
   return m;

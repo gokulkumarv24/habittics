@@ -62,6 +62,33 @@ export const detailTexture = once(() => {
   return t;
 });
 
+/** Turbulence: folded noise with sharp creases. R: billows, G: ridges (cracks, veins), B: fine billows. */
+export const turbulenceTexture = once(() => {
+  const n = 128, data = new Uint8Array(n * n * 4);
+  const fold = (x: number, y: number, cells: number, z: number) => {
+    let sum = 0, amp = 0.5, total = 0;
+    for (let o = 0; o < 4; o++) {
+      const c = cells << o;
+      sum += Math.abs(tileNoise(x * c, y * c, z * c + o * 5, c) * 2 - 1) * amp;
+      total += amp;
+      amp *= 0.55;
+    }
+    return sum / total;
+  };
+  for (let y = 0; y < n; y++)
+    for (let x = 0; x < n; x++) {
+      const u = x / n, v = y / n, a = fold(u, v, 4, 0.1), ridge = 1 - fold(u, v, 3, 0.6);
+      data.set([Math.min(255, a * 440), Math.min(255, ridge ** 3 * 330), Math.min(255, fold(u, v, 8, 0.3) * 440), 255], (y * n + x) * 4);
+    }
+  const t = new THREE.DataTexture(data, n, n, THREE.RGBAFormat);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.magFilter = THREE.LinearFilter;
+  t.minFilter = THREE.LinearMipmapLinearFilter;
+  t.generateMipmaps = true;
+  t.needsUpdate = true;
+  return t;
+});
+
 /** A small block of 3D noise for the raymarched clouds. */
 export const cloudTexture = once(() => {
   const n = 32, data = new Uint8Array(n * n * n);

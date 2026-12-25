@@ -116,3 +116,56 @@ export const leafCards = (key: string, make: () => { tips: THREE.Vector3[]; size
     g.computeBoundingSphere();
     return g;
   });
+
+export interface Strip {
+  /** From root to tip */
+  path: THREE.Vector3[];
+  /** Half width at the root end of the picture */
+  width: number;
+  low: string;
+  high: string;
+}
+
+/** Bent cards carrying a masked frond or branch: a few triangles look like hundreds of leaves. */
+export const stripCards = (key: string, snow: number, make: () => Strip[]) =>
+  cached(`strips|${key}|${snow}`, () => {
+    const pos: number[] = [], nor: number[] = [], uv: number[] = [], col: number[] = [], sway: number[] = [], index: number[] = [];
+    const up = new THREE.Vector3(0, 1, 0), dir = new THREE.Vector3(), side = new THREE.Vector3(), n = new THREE.Vector3(), a = new THREE.Color(), b = new THREE.Color(), c = new THREE.Color(), white = new THREE.Color("#f4f8ff");
+    for (const s of make()) {
+      const first = pos.length / 3, last = s.path.length - 1;
+      a.set(s.low);
+      b.set(s.high);
+      s.path.forEach((p, i) => {
+        dir.copy(s.path[Math.min(last, i + 1)]).sub(s.path[Math.max(0, i - 1)]).normalize();
+        side.crossVectors(dir, up);
+        if (side.lengthSq() < 1e-4) side.set(1, 0, 0);
+        side.normalize();
+        n.crossVectors(side, dir).normalize().lerp(up, 0.35).normalize();
+        if (n.y < 0) n.negate();
+        const t = i / last;
+        c.copy(a).lerp(b, t);
+        if (snow) c.lerp(white, snow * (0.45 + 0.5 * t));
+        for (const k of [-1, 1]) {
+          pos.push(p.x + side.x * s.width * k, p.y + side.y * s.width * k - Math.abs(k) * 0.02 * s.width, p.z + side.z * s.width * k);
+          nor.push(n.x, n.y, n.z);
+          uv.push((k + 1) / 2, t * 0.985 + 0.005);
+          col.push(c.r, c.g, c.b);
+          sway.push(p.y * 0.03 + t * 0.05);
+        }
+        if (i < last) {
+          const v = first + i * 2;
+          index.push(v, v + 1, v + 3, v, v + 3, v + 2);
+        }
+      });
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+    g.setAttribute("normal", new THREE.Float32BufferAttribute(nor, 3));
+    g.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
+    g.setAttribute("color", new THREE.Float32BufferAttribute(col, 3));
+    g.setAttribute("sway", new THREE.Float32BufferAttribute(sway, 1));
+    g.setIndex(index);
+    g.computeBoundingBox();
+    g.computeBoundingSphere();
+    return g;
+  });

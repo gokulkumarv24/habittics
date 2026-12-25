@@ -3,6 +3,7 @@
 import { useEffect, useMemo } from "react";
 import * as THREE from "three";
 import { useFrame, useThree } from "@react-three/fiber";
+import { useGame } from "../store";
 
 const LEVEL = 0.02;
 /** What the sea shader needs to look up its reflection. */
@@ -38,6 +39,7 @@ export function Mirror() {
     };
   }, [o]);
   useFrame(({ camera }) => {
+    if (!useGame.getState().ready) return;
     const c = camera as THREE.PerspectiveCamera, m = o.camera;
     c.getWorldPosition(o.at);
     c.getWorldDirection(o.look);

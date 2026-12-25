@@ -54,8 +54,9 @@ function splatMaterial() {
         blend4 /= dot(blend4, vec4(1.0)) + 1e-5;
         vec3 sandy = uSand * (0.86 + 0.2 * fine.b + 0.1 * wide.a);
         vec3 grassy = diffuseColor.rgb * mix(0.7 + 0.42 * near4.b + 0.22 * wide.a, 0.93 + 0.09 * wide.a, uSnow);
-        vec3 worn = uPath * (0.72 + 0.5 * fine.b);
-        vec3 rocky = uRock * (0.6 + 0.75 * wide.b);
+        vec4 folds = texture2D(uTurbulence, vSpot.xz * 0.24);
+        vec3 worn = uPath * (0.7 + 0.42 * fine.b + 0.16 * folds.r);
+        vec3 rocky = uRock * (0.62 + 0.7 * wide.b) * (1.0 - 0.45 * smoothstep(0.6, 0.95, folds.g));
         diffuseColor.rgb = sandy * blend4.x + grassy * blend4.y + worn * blend4.z + rocky * blend4.w;
         // Wet sand along the waterline is darker (and shinier, below)
         float wet = 1.0 - smoothstep(0.0, 0.2, vSpot.y + (fine.b - 0.5) * 0.08);

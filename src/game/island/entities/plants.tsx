@@ -5,7 +5,7 @@ import * as THREE from "three";
 import { useFrame, type ThreeEvent } from "@react-three/fiber";
 import { clampDelta } from "../engine/loop";
 import { geo, mat } from "../engine/assets";
-import { foliageMaterial, leafMaterial } from "../engine/surface";
+import { fernMaterial, foliageMaterial, leafMaterial } from "../engine/surface";
 import { crownModel, dropModel, plantModel } from "./plant-models";
 
 const DROUGHT = new THREE.Color("#b5a27a");
@@ -108,7 +108,7 @@ export const Plant3D = memo(function Plant3D(p: PlantProps) {
     <group position={p.position}>
       <group ref={growth} rotation-y={p.species === "sunflower" ? 0 : p.phase} onClick={click} onPointerOver={(e) => (e.stopPropagation(), setHover(true))} onPointerOut={() => setHover(false)}>
         <mesh geometry={shape} material={foliageMaterial()} castShadow />
-        {crown && <mesh geometry={crown} material={leafMaterial()} castShadow />}
+        {crown && <mesh geometry={crown} material={p.species === "fern" ? fernMaterial() : leafMaterial()} castShadow />}
       </group>
       {(p.highlighted || hover) && <mesh geometry={geo.ring()} material={mat(p.highlighted ? "#fde047" : "#ffffff", { basic: true, opacity: 0.85 })} position-y={0.14} scale={1.05} />}
       {p.thirsty && (

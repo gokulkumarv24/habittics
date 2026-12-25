@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Footprints, LocateFixed, Maximize2, Menu, Minimize2, Minus, Orbit, Plus, SlidersHorizontal, Volume2, VolumeX, X, type LucideIcon } from "lucide-react";
+import { Footprints, LocateFixed, Maximize2, Menu, Minimize2, Minus, Orbit, Plus, SlidersHorizontal, Volume2, VolumeX, X, type LucideIcon, Telescope } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { SEASONS } from "@/lib/season";
 import { TIERS, type QualityChoice } from "../engine/quality";
@@ -132,6 +132,7 @@ export function ZoomPad({ className }: { className?: string }) {
       <button type="button" className={btn} onClick={ask("in")} aria-label="Zoom in"><Plus className="w-5 h-5" /></button>
       <button type="button" className={btn} onClick={ask("out")} aria-label="Zoom out"><Minus className="w-5 h-5" /></button>
       <button type="button" className={btn} onClick={ask("reset")} aria-label="Show the whole island"><LocateFixed className="w-5 h-5" /></button>
+      <button type="button" className={btn} onClick={() => useGame.setState({ mode: "sky", selectedId: null, nearbyId: null })} aria-label="Look at the sky"><Telescope className="w-5 h-5" /></button>
     </div>
   );
 }
