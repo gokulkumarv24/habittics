@@ -73,10 +73,12 @@ const fragment = /* glsl */ `
     vec3 up = reflect(-view, normal);
     vec3 mirrored = mix(uHorizon, uTop, smoothstep(0.0, 0.6, up.y));
     float shine = min(fresnel, 0.75);
-    if (uMirrorOn > 0.5 && far < 60.0) {
+    float near_ = uMirrorOn * (1.0 - smoothstep(38.0, 125.0, far)); // fades out with distance, never a hard edge
+    if (near_ > 0.0) {
       // Planar reflection, broken up by the ripples
-      mirrored = texture2D(uMirror, clamp(vMirror.xy / vMirror.w + slope * vec2(0.05, 0.09), 0.001, 0.999)).rgb;
-      shine = min(0.10 + fresnel * 1.6, 0.8) * smoothstep(0.05, 0.6, depth);
+      vec3 image = texture2D(uMirror, clamp(vMirror.xy / vMirror.w + slope * vec2(0.05, 0.09), 0.001, 0.999)).rgb;
+      mirrored = mix(mirrored, image, near_);
+      shine = mix(shine, min(0.10 + fresnel * 1.6, 0.8) * smoothstep(0.05, 0.6, depth), near_);
     }
     col = mix(col, mirrored, shine);
     float glint = pow(max(dot(normal, normalize(view + uSunDir)), 0.0), 220.0);

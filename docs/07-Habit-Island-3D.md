@@ -105,6 +105,14 @@ is ignored by pull-to-refresh.
   A loop count the compiler can't know (`uCount`) keeps Windows from unrolling the
   galaxy shader, which alone took 3.5 seconds.
 
+## What a new island has
+
+`world/scenery.tsx`: palms on the beach, boulders in the shallows and neighbouring
+islands on the horizon, for everyone from day one. A camp (tent and fire) stays until
+there are three habits. None of it is a reward or stands for a habit. The camera
+distance follows the island's size. Test every change with an empty account too, and
+zoomed all the way out.
+
 ## Graphics quality
 
 `engine/quality.ts` has three tiers (resolution, shadows, grass, small details, glow).

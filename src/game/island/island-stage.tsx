@@ -22,6 +22,7 @@ import { Grove, PineTree } from "./entities/pines";
 import { setLamps, ventsOf } from "./entities/lamps";
 import { uCloudShade, uGiLight, uGround, uKey, uSunColor, uSunDir } from "./engine/surface";
 import { bakeGi, type Bouncer } from "./world/gi";
+import { CAMP, palmSpots, Scenery } from "./world/scenery";
 import { ISLAND_FRAME } from "./ui/loading";
 import { useGame } from "./store";
 import { CameraRig } from "./systems/camera-rig";
@@ -261,9 +262,14 @@ export function IslandStage({ view, edit, locked = false, onInteract, children }
   const grove = useMemo(() => grovePositions(pines + 1, radius, avoid), [pines, radius, avoid]);
   const planted = useMemo(() => grove.slice(0, pines), [grove, pines]);
   const nursery = grove[pines];
+  const palms = useMemo(() => palmSpots(radius, [...avoid, ...grove.map(([x, z]) => ({ x, z, r: 0.4 }))]), [radius, avoid, grove]);
+  // A camp keeps you company until the first few plants stand
+  const camp = plots.length < 3 && !edit;
+  const fire = useMemo(() => (camp ? [{ item: "campfire", x: CAMP.fire[0], z: CAMP.fire[1], rot: 0 }] : []), [camp]);
+  const fireParts: Placement[] = useMemo(() => fire.map((f) => ({ parts: DECOR_PARTS.campfire, x: f.x, y: ground(f.x, f.z, radius), z: f.z, rot: 0 })), [fire, radius]);
   const obstacles: Circle[] = useMemo(
-    () => [...fixed, ...grove.map(([x, z], i) => ({ id: `pine${i}`, x, z, r: 0.22 })), ...placed.filter((p) => !p.flat).map((p, i) => ({ id: `decor${i}`, x: p.x, z: p.z, r: p.r * 0.85 }))],
-    [fixed, grove, placed]
+    () => [...fixed, ...palms.map((p, i) => ({ id: `palm${i}`, x: p.x, z: p.z, r: 0.2 })), ...(camp ? [{ id: "tent", x: CAMP.tent[0], z: CAMP.tent[1], r: 0.95 }, { id: "fire", x: CAMP.fire[0], z: CAMP.fire[1], r: 0.4 }] : []), ...grove.map(([x, z], i) => ({ id: `pine${i}`, x, z, r: 0.22 })), ...placed.filter((p) => !p.flat).map((p, i) => ({ id: `decor${i}`, x: p.x, z: p.z, r: p.r * 0.85 }))],
+    [fixed, grove, placed, palms, camp]
   );
   const obstacleGrid = useMemo(() => {
     const g = new SpatialGrid(2);
@@ -294,16 +300,17 @@ export function IslandStage({ view, edit, locked = false, onInteract, children }
   // Lamps glow from dusk to dawn, a little at golden hour
   const glow = night ? 1 : THREE.MathUtils.clamp((2.6 - mood.sunPower) / 1.2, 0, 0.85);
   useEffect(() => {
-    setLamps({ radius, props: placed, lanterns: has.has("lanterns"), lighthouse: has.has("lighthouse"), power: glow * 1.5 });
+    setLamps({ radius, props: [...fire, ...placed], lanterns: has.has("lanterns"), lighthouse: has.has("lighthouse"), power: glow * 1.5 });
     uCloudShade.value = night ? 0 : weather === "sunny" ? 0.26 : stormy ? 0.12 : 0.34;
-  }, [radius, placed, has, glow, night, weather, stormy]);
+  }, [radius, placed, fire, has, glow, night, weather, stormy]);
   useEffect(() => {
     // High has real reflections of the softbox; the others get this cheap stand-in
     uKey.value.set(mood.sun).multiplyScalar(q.studio ? 0 : mood.sunPower * 0.15);
   }, [mood, q.studio]);
+  const palmLeaf = mix("#4f9a3c", look.leafTint, season === "autumn" ? 0.2 : 0);
   const pineColor = mix("#2f8f4e", look.leafTint, season === "winter" ? 0.4 : 0);
   // Anything that changes a shadow-casting shape
-  const shadowKey = `${radius}|${goals.length}|${pines}|${Math.floor((growing ?? 0) * 8)}|${[...has].join()}|${plots.map((p) => `${p.id}${p.stage}${p.species}${p.hidden ? 0 : 1}`).join()}|${placed.map((p) => `${p.item}${p.x.toFixed(2)},${p.z.toFixed(2)},${p.rot}`).join()}|${flowers}|${builds.map((b) => b.kind + b.fraction).join()}`;
+  const shadowKey = `${radius}|${goals.length}|${pines}|${camp}|${Math.floor((growing ?? 0) * 8)}|${[...has].join()}|${plots.map((p) => `${p.id}${p.stage}${p.species}${p.hidden ? 0 : 1}`).join()}|${placed.map((p) => `${p.item}${p.x.toFixed(2)},${p.z.toFixed(2)},${p.rot}`).join()}|${flowers}|${builds.map((b) => b.kind + b.fraction).join()}`;
   // Global illumination: who stands where, how tall, and in which colour
   useEffect(() => {
     const items: Bouncer[] = plots.flatMap((p, i) => {
@@ -328,7 +335,7 @@ export function IslandStage({ view, edit, locked = false, onInteract, children }
   }, [look, moon, mood, night]);
   const cold = season === "winter" || hours < 8 || night;
   const lily = plots.map((p, i) => (p.species === "lotus" && p.stage >= 2 && !p.hidden && !p.crystal ? i : "")).join();
-  const vents = useMemo(() => ventsOf({ radius, props: placed, cold, warmWater: lily.split(",").filter(Boolean).map((i) => ({ x: spots[+i][0], z: spots[+i][1] })) }), [radius, placed, cold, lily, spots]);
+  const vents = useMemo(() => ventsOf({ radius, props: [...fire, ...placed], cold, warmWater: lily.split(",").filter(Boolean).map((i) => ({ x: spots[+i][0], z: spots[+i][1] })) }), [radius, placed, fire, cold, lily, spots]);
   const vapourLight = useMemo(() => new THREE.Color(mood.sun).multiplyScalar(mood.sunPower * 0.16).add(new THREE.Color(mood.fill).multiplyScalar(mood.fillPower * 0.3)), [mood]);
   const mist = (hours < 8.5 || night ? 0.5 : stormy ? 0.4 : season === "winter" ? 0.3 : season === "autumn" ? 0.22 : 0.1) * (q.mist ? 1 : 0);
   // Sunbeams show when the sun is low and the air is damp
@@ -411,6 +418,8 @@ export function IslandStage({ view, edit, locked = false, onInteract, children }
           </group>
         )}
         <PoppingBatch placements={props} onPick={edit?.onItem} />
+        <Scenery radius={radius} palms={palms} camp={camp} grass={look.lush} leaf={palmLeaf} snow={look.snow} />
+        {camp && <PartBatch placements={fireParts} />}
         <PartBatch placements={rare} />
         <SharedBuilds builds={builds} radius={radius} reducedMotion={reducedMotion} />
         {picked && <mesh geometry={geo.ring()} material={mat("#fde047", { basic: true, opacity: 0.95 })} position={[picked.x, ground(picked.x, picked.z, radius) + 0.14, picked.z]} scale={picked.r * 1.7 + 0.2} />}

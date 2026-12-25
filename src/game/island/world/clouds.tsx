@@ -93,7 +93,7 @@ export function VolumeClouds({ weather, mood, sun, steps, night, reducedMotion }
     u.uShade.value.set(mood.fill).multiplyScalar(mood.fillPower * 0.34).add(new THREE.Color(mood.horizon).multiplyScalar(0.16)).multiplyScalar(dark ? 0.5 : 1);
     u.uCover.value = dark ? 1 : 0.85;
     // At night clouds are dim grey shapes against the stars
-    for (const c of [u.uLit.value, u.uShade.value]) c.lerp(new THREE.Color().setScalar((c.r + c.g + c.b) / 3), night * 0.55).multiplyScalar(1 - night * 0.72);
+    for (const c of [u.uLit.value, u.uShade.value]) c.lerp(new THREE.Color().setScalar((c.r + c.g + c.b) / 3), night * 0.55).multiplyScalar(1 - night * 0.58);
   }, [material, mood, sun, dark, night]);
   useLayoutEffect(() => () => material.dispose(), [material]);
   useFrame((_, raw) => {

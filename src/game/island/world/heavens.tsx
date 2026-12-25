@@ -9,6 +9,7 @@ import { direction, type BodyId, type Vec } from "@/lib/ephemeris";
 import type { Mood } from "@/lib/island-mood";
 import { useShader } from "../engine/shader";
 import { uTime } from "../engine/surface";
+import { NO_MIRROR } from "../systems/mirror";
 import { detailTexture, turbulenceTexture } from "../engine/textures";
 
 const FAR = 175;
@@ -227,7 +228,7 @@ function Stars({ night, count }: { night: number; count: number }) {
   const { material, uniforms } = useShader(() => ({ uniforms: { uTime, uPx: { value: 1 }, uNight: { value: 1 } }, vertexShader: starVertex, fragmentShader: starFragment, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
   uniforms.uPx.value = dpr;
   uniforms.uNight.value = night;
-  return <points geometry={geometry} material={material} frustumCulled={false} renderOrder={-3} />;
+  return <points geometry={geometry} material={material} layers={NO_MIRROR} frustumCulled={false} renderOrder={-3} />; // mirrored points would turn into confetti
 }
 
 const bodyVertex = /* glsl */ `varying vec2 vUv; void main() { vUv = uv * 2.0 - 1.0; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`;
@@ -322,6 +323,8 @@ const bodyFragment = /* glsl */ `
       col = mix(col, rc, clamp(a, 0.0, 1.0));
       alpha = max(alpha, a);
     #endif
+    // By night the unlit side melts into the sky instead of cutting a black hole in it
+    alpha *= mix(mix(0.3, 1.0, smoothstep(0.015, 0.14, max(col.r, max(col.g, col.b)))), 1.0, uDay);
     // A soft halo, strongest around the moon
     float halo = pow(max(0.0, 1.0 - (r - 1.0) / (SPAN - 1.0)), 4.0) * step(1.0, r) * HALO * (1.0 - uDay);
     // By day the air in front washes everything out, like the moon at noon

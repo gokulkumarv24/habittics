@@ -9,16 +9,15 @@ import { clampDelta } from "../engine/loop";
 import { useGame, type CameraMode } from "../store";
 
 const INTRO_SEC = 2.8;
-/** How far out you can zoom: the whole island small under the sky */
-const FAR = 95;
 const WIDE_PITCH = 0.25, CLOSE_PITCH = 0.3, WALK_PITCH = 0.3, BUILD_PITCH = 0.85, SKY_PITCH = -0.2;
 const SKY_AIM = 13;
 /** From afar the camera aims above the island, so the picture has room for the sky */
-const aimHeight = (distance: number, wide: number, tall: boolean) => 0.8 + (tall ? 5.2 : 5.6) * THREE.MathUtils.smoothstep(distance, wide * 0.4, wide);
+const scaleOf = (radius: number) => (radius + 7) / 20;
+const aimHeight = (distance: number, wide: number, tall: boolean, radius: number) => 0.8 + (tall ? 5.2 : 4.6) * scaleOf(radius) * THREE.MathUtils.smoothstep(distance, wide * 0.4, wide);
 const SWAY = 0.12;
 /** Tall phone screens see less to the sides, so overview starts further out. */
-const distanceFor = (mode: CameraMode, focused: boolean, aspect: number) => {
-  const wide = aspect < 1 ? 47 : 33;
+const distanceFor = (mode: CameraMode, focused: boolean, aspect: number, radius: number) => {
+  const wide = (aspect < 1 ? 47 : 34) * scaleOf(radius); // a small, new island is seen from closer by
   if (mode === "sky") return aspect < 1 ? 42 : 34;
   return mode === "explore" ? (aspect < 1 ? 8.5 : 9) : focused && mode === "overview" ? 12 : mode === "decorate" ? wide * 0.9 : wide;
 };
@@ -51,7 +50,9 @@ export function CameraRig({ radius, focus, reducedMotion }: { radius: number; fo
   const focused = !!focus;
   const canvas = useThree((s) => s.gl.domElement);
   const tall = size.width < size.height;
-  const home = aimHeight(1e3, 1, tall);
+  /** How far out you can zoom: the whole island small under the sky */
+  const FAR = distanceFor("overview", false, size.width / size.height, radius) * 2;
+  const home = aimHeight(1e3, 1, tall, radius);
   // A tall phone screen gets a wider lens, or the island wouldn't fit across it
   /** Where you moved the view to in overview, and how close; null = the usual distance */
   const look = useMemo(() => new THREE.Vector3(0, 4, 0), []);
@@ -143,7 +144,7 @@ export function CameraRig({ radius, focus, reducedMotion }: { radius: number; fo
         c.target.z *= edge / far;
       }
       // Close up you look at the ground, from afar over the island
-      const want = mode === "sky" ? SKY_AIM : mode === "decorate" ? 0.8 : aimHeight(camera.position.distanceTo(c.target), distanceFor("overview", false, size.width / size.height), size.width < size.height);
+      const want = mode === "sky" ? SKY_AIM : mode === "decorate" ? 0.8 : aimHeight(camera.position.distanceTo(c.target), distanceFor("overview", false, size.width / size.height, radius), size.width < size.height, radius);
       c.target.y += (want - c.target.y) * (1 - Math.exp(-dt * 5));
       look.copy(c.target);
       v.vel.set(0, 0, 0);
@@ -163,7 +164,7 @@ export function CameraRig({ radius, focus, reducedMotion }: { radius: number; fo
     // While following, the camera travels with the target instead of just turning
     if (mode === "explore") camera.position.add(v.offset.copy(c.target).sub(v.before));
 
-    const goal = near.current ?? distanceFor(mode, focused, size.width / size.height);
+    const goal = near.current ?? distanceFor(mode, focused, size.width / size.height, radius);
     if (intro.current < 1 && mode === "overview") {
       // Sweep down and in from high above the sea
       intro.current = Math.min(1, intro.current + dt / INTRO_SEC);
