@@ -20,7 +20,7 @@ import { geo, mat } from "./engine/assets";
 import { Dock, ground, lanternSpots, Lanterns, Lighthouse, lighthouseSpot, Monuments, monumentSpots, Rainbow, Windmill, windmillSpot } from "./entities/landmarks";
 import { Grove, PineTree } from "./entities/pines";
 import { setLamps, ventsOf } from "./entities/lamps";
-import { uCloudShade } from "./engine/surface";
+import { uCloudShade, uKey } from "./engine/surface";
 import { useGame } from "./store";
 import { CameraRig } from "./systems/camera-rig";
 import { resolveCollisions, SpatialGrid, type Circle } from "./systems/colliders";
@@ -244,6 +244,10 @@ export function IslandStage({ view, edit, locked = false, onInteract, children }
     setLamps({ radius, props: placed, lanterns: has.has("lanterns"), lighthouse: has.has("lighthouse"), power: glow * 1.5 });
     uCloudShade.value = night ? 0 : weather === "sunny" ? 0.26 : stormy ? 0.12 : 0.34;
   }, [radius, placed, has, glow, night, weather, stormy]);
+  useEffect(() => {
+    // High has real reflections of the softbox; the others get this cheap stand-in
+    uKey.value.set(mood.sun).multiplyScalar(q.studio ? 0 : mood.sunPower * 0.085);
+  }, [mood, q.studio]);
   const cold = season === "winter" || hours < 8 || night;
   const lily = plots.map((p, i) => (p.species === "lotus" && p.stage >= 2 && !p.hidden && !p.crystal ? i : "")).join();
   const vents = useMemo(() => ventsOf({ radius, props: placed, cold, warmWater: lily.split(",").filter(Boolean).map((i) => ({ x: spots[+i][0], z: spots[+i][1] })) }), [radius, placed, cold, lily, spots]);

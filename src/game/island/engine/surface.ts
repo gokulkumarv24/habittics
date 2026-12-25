@@ -9,6 +9,9 @@ export const MAX_LAMPS = 14;
 /** Practical lights: lanterns, windows and fires, shared by every surface shader. */
 export const uLamps = { value: Array.from({ length: MAX_LAMPS }, () => new THREE.Vector4(0, -99, 0, 1)) };
 export const uLampPower = { value: 0 };
+/** Softbox without reflections: colour and direction (world space) of a big soft key */
+export const uKey = { value: new THREE.Color(0, 0, 0) };
+export const uKeyDir = { value: new THREE.Vector3(-0.6, 0.6, 0.6).normalize() };
 /** Strength of the cloud shadows drifting over the land */
 export const uCloudShade = { value: 0 };
 const uDetail = { get value() { return detailTexture(); } };
@@ -25,6 +28,7 @@ const GUST = /* glsl */ `
 
 export const SURFACE_PARS = /* glsl */ `
   uniform float uTime, uLampPower, uCloudShade;
+  uniform vec3 uKey, uKeyDir;
   uniform vec4 uLamps[${MAX_LAMPS}];
   uniform sampler2D uDetail;
   varying vec3 vSpot;
@@ -66,7 +70,7 @@ export interface Surface {
 export function dress<T extends THREE.MeshStandardMaterial>(m: T, s: Surface = {}): T {
   const { wind = false, flatLight = false, bump = 0, rough = 0, scale = 1.4 } = s;
   m.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, { uTime, uLamps, uLampPower, uCloudShade, uDetail: { value: uDetail.value } });
+    Object.assign(shader.uniforms, { uTime, uLamps, uLampPower, uCloudShade, uKey, uKeyDir, uDetail: { value: uDetail.value } });
     shader.vertexShader = `uniform float uTime;\nvarying vec3 vSpot;\n${bump ? "varying vec3 vGrain, vFace;\n" : ""}${wind ? GUST : ""}` + shader.vertexShader
       .replace(
         "#include <begin_vertex>",
@@ -105,7 +109,10 @@ export function dress<T extends THREE.MeshStandardMaterial>(m: T, s: Surface = {
           // Fades out before the grain gets smaller than a pixel, which would sparkle
           vec2 dh = vec2(dFdx(grain), dFdy(grain)) * ${bump.toFixed(3)} * (1.0 - smoothstep(0.01, 0.05, length(fwidth(grainUv))));
           normal = normalize(abs(det) * normal - sign(det) * (dh.x * r1 + dh.y * r2));` : ""}`)
-      .replace("#include <emissivemap_fragment>", `#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * ${LAMP_COLOR} * lampLight(vSpot);`);
+      .replace("#include <emissivemap_fragment>", `#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * ${LAMP_COLOR} * lampLight(vSpot);
+        // Light from a large panel wraps far around a shape
+        float wrap = dot(normal, (viewMatrix * vec4(uKeyDir, 0.0)).xyz) * 0.5 + 0.5;
+        totalEmissiveRadiance += diffuseColor.rgb * uKey * wrap * wrap;`);
   };
   const key = `surface|${wind}|${flatLight}|${bump}|${rough}|${scale}`;
   m.customProgramCacheKey = () => key;
