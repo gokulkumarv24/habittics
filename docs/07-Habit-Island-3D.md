@@ -87,9 +87,12 @@ devices never go above Medium on Automatic.
 
 | | Low | Medium | High |
 |---|---|---|---|
-| Film stage | Tone mapping only | Edge blur, bloom, grade | Focus by real distance |
-| Clouds | Solid | Raymarched, 8 steps | 20 steps |
-| Softbox, mist | No | Yes | Yes |
+| Film stage | Tone mapping only | FXAA, edge blur, bloom, grade | Multisampling, focus by real distance |
+| Clouds | Solid | Raymarched, 7 steps | 20 steps |
+| Softbox | Cheap wrap light | Cheap wrap light | Real reflections |
+| Shadows | Filtered | Filtered | PCSS: sharp at contact, soft further away |
+| GTAO, planar reflection | No | No | Yes |
+| Sunbeams, mist | No | Yes | More |
 
 | Look | Where |
 |---|---|
@@ -103,9 +106,21 @@ devices never go above Medium on Automatic.
 | Softbox lighting | `world/studio.tsx` |
 | Practical lights, chimneys and steam sources | `entities/lamps.ts` |
 | Raymarched clouds | `world/clouds.tsx` |
+| Fractal trees, leaf mask (alpha test) | `entities/fractal.ts` |
+| Sunbeams, lit air around lamps | `world/shafts.tsx` |
+| PCSS / planar reflection / GTAO | `engine/soft-shadows.ts` / `systems/mirror.tsx` / `systems/film.tsx` |
+| Flow map, displacement, caustics, absorption | `world/sea.tsx` |
+| Splat map, ground displacement, normal mapping | `world/terrain.tsx` |
+| Splash and dust particles | `systems/splash-pool.tsx` |
 | Steam, smoke, embers, mist | `world/vapour.tsx` |
 | Bumps, uneven roughness, lamp light, cloud shadows on every material | `engine/surface.ts` |
 | Baked noise (2D detail, 3D clouds) | `engine/textures.ts` |
+
+Two rules learned the hard way:
+- Use `useShader` (`engine/shader.ts`), never `<shaderMaterial uniforms>`. React Three
+  Fiber copies the uniforms, so shared ones (the clock!) freeze.
+- Compare speed with the previous version in turns, on the same machine, and use the
+  GPU timer (`EXT_disjoint_timer_query_webgl2`). Single runs drift too much.
 
 Never put `backdrop-blur` over the canvas: the browser redoes it every frame, which
 cost more than drawing the island (38 against 54 fps).
@@ -118,11 +133,11 @@ Medium with 35 draw calls. It was 103 draw calls before models were merged.
 | Technique | Where | Why |
 |---|---|---|
 | Prop batching | `entities/parts.tsx` | All decorations share about 30 draw calls |
-| Adaptive resolution | `quality.ts`, `film.tsx` | The 3D picture starts at 85% on Medium and shrinks before a tier is dropped; buttons stay sharp |
+| Adaptive resolution | `quality.ts`, `film.tsx` | The 3D picture starts at 85% on Medium (72% on dense phone screens) and shrinks before a tier is dropped; buttons stay sharp |
 | Baked noise | `engine/textures.ts` | One lookup instead of computing noise per pixel |
 | Mip-level blur | `systems/film.tsx` | Bloom and focus read the picture's own small copies, not long blur chains |
 | 32-bit HDR picture | `systems/film.tsx` | Half the memory traffic of 64-bit |
-| Analytic lamps | `engine/surface.ts` | 14 lights in one shared loop, no extra light objects or shadows |
+| Analytic lamps | `engine/surface.ts` | 14 lights worked out per corner, not per pixel, with no extra light objects or shadows |
 | Calculated sea floor | `world/sea.tsx` | Refraction without drawing the scene twice |
 | Merged models | `engine/merge.ts` | A detailed plant or creature is one draw call, colours baked in |
 | Instancing | `vegetation.tsx` | About 1,800 grass blades in one draw call |

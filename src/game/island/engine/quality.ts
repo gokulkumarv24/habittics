@@ -28,7 +28,7 @@ export interface QualitySettings {
 
 export const QUALITY: Record<Quality, QualitySettings> = {
   low: { dpr: [1, 1.25], shadowMap: 512, grass: 500, flowers: 90, detail: 0.5, film: null, cloudSteps: 0, studio: false, mist: 0, shafts: 0, cinematic: false },
-  medium: { dpr: [1, 1.5], shadowMap: 1024, grass: 1100, flowers: 180, detail: 0.8, film: { focus: "tilt", samples: 2, scale: 0.8 }, cloudSteps: 7, studio: false, mist: 7, shafts: 6, cinematic: false },
+  medium: { dpr: [1, 1.5], shadowMap: 1024, grass: 1100, flowers: 180, detail: 0.8, film: { focus: "tilt", samples: 0, scale: 0.85 }, cloudSteps: 7, studio: false, mist: 7, shafts: 6, cinematic: false },
   high: { dpr: [1, 1.75], shadowMap: 2048, grass: 2000, flowers: 280, detail: 1, film: { focus: "lens", samples: 4, scale: 1 }, cloudSteps: 20, studio: true, mist: 16, shafts: 10, cinematic: true },
 };
 

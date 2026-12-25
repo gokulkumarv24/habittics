@@ -31,7 +31,7 @@ const vertex = /* glsl */ `
     vec4 mv = modelViewMatrix * vec4(p, 1.0);
     gl_Position = projectionMatrix * mv;
     float size = kind > 1.5 ? 0.05 * (1.0 - age) : (0.35 + age * 1.15) * born.z;
-    gl_PointSize = min(uPx * size / -mv.z, 150.0);
+    gl_PointSize = min(uPx * size / -mv.z, 110.0);
   }
 `;
 const fragment = /* glsl */ `
@@ -49,7 +49,6 @@ const fragment = /* glsl */ `
       float n = texture2D(uDetail, q * 0.34 + vec2(vSeed, vSeed * 1.7 - vAge * 0.35)).a;
       float body = smoothstep(1.0, 0.15, r) * smoothstep(0.12 + vAge * 0.35, 0.62, n + 0.3 * (1.0 - r));
       float a = body * smoothstep(0.0, 0.12, vAge) * (1.0 - vAge) * (vKind > 0.5 ? 0.6 : 0.72);
-      if (a < 0.01) discard;
       gl_FragColor = vec4(uLit * (0.8 + n * 0.35) * (vKind > 0.5 ? 0.78 : 1.15), a);
     }
     #include <tonemapping_fragment>
@@ -63,7 +62,7 @@ export function Vapour({ vents, light, px, detail }: { vents: Vent[]; light: THR
   const geometry = useMemo(() => {
     const pos: number[] = [], born: number[] = [];
     vents.forEach((v, i) => {
-      const n = Math.max(4, Math.round((v.kind === "embers" ? 14 : 9) * detail));
+      const n = Math.max(4, Math.round((v.kind === "embers" ? 12 : detail < 1 ? 5 : 9) * (v.kind === "embers" ? detail : 1)));
       for (let k = 0; k < n; k++) {
         const s = ((i * 7 + k) * 0.618) % 1, spread = v.kind === "embers" ? 0.12 : 0.22 * v.size;
         pos.push(v.x + Math.cos(s * 40) * spread, v.y, v.z + Math.sin(s * 40) * spread);

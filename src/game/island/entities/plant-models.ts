@@ -43,7 +43,7 @@ export function crownModel(species: string, stage: number, leaf: string, bloom: 
   const blossoming = species === "cherry" ? (stage >= 5 ? 0.9 : stage >= 4 ? 0.4 : 0) : 0;
   const c = blend(leaf, bloom, blossoming);
   return leafCards(`${species}|${stage}|${leaf}|${bloom}|${snow}`, () => ({
-    tips: tree(species, stage).tips, size: TREES[species].leafSize * (0.42 + stage * 0.08), perTip: stage >= 4 ? 9 : 12,
+    tips: tree(species, stage).tips, size: TREES[species].leafSize * (0.46 + stage * 0.09), perTip: stage >= 4 ? 6 : 9,
     low: shade(c, -0.05), high: shade(c, 0.17), accent: species === "sprout" && stage >= 5 ? bloom : undefined, snow,
   }));
 }

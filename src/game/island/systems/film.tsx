@@ -79,6 +79,11 @@ const filmFragment = /* glsl */ `
   uniform float uBloom, uFocus, uSoft, uTime, uSaturation, uContrast;
   uniform vec3 uWarm, uCool;
   varying vec2 vUv;
+  #ifdef LITE
+    #define TAPS 4
+  #else
+    #define TAPS 6
+  #endif
   float distanceAt(vec2 uv) {
     float z = texture2D(uDepth, uv).r * 2.0 - 1.0;
     return 2.0 * uPlane.x * uPlane.y / (uPlane.y + uPlane.x - z * (uPlane.y - uPlane.x));
@@ -86,6 +91,9 @@ const filmFragment = /* glsl */ `
   /** Smooth lookup into a blurred level: hides the square pixels of small mips */
   vec3 glowAt(float lod) {
     vec2 o = uGlowTexel * exp2(lod) * 0.75;
+    #ifdef LITE
+      return (textureLod(uBright, vUv + o, lod).rgb + textureLod(uBright, vUv - o, lod).rgb) * 0.5;
+    #endif
     return (textureLod(uBright, vUv + o, lod).rgb + textureLod(uBright, vUv - o, lod).rgb
           + textureLod(uBright, vUv + vec2(o.x, -o.y), lod).rgb + textureLod(uBright, vUv - vec2(o.x, -o.y), lod).rgb) * 0.25;
   }
@@ -97,14 +105,34 @@ const filmFragment = /* glsl */ `
       blur = max(blur * 0.6, uSoft * smoothstep(0.16, 0.75, abs(d - uFocus) / uFocus));
     #endif
     vec3 col;
-    if (blur < 0.03) col = texture2D(uScene, vUv).rgb;
-    else {
+    #ifdef LITE
+      // FXAA: finds jagged edges and slides along them. A fraction of the cost of multisampling
+      if (blur < 0.03) {
+        vec3 m = texture2D(uScene, vUv).rgb;
+        const vec3 LUMA = vec3(0.299, 0.587, 0.114);
+        float nw = dot(texture2D(uScene, vUv + vec2(-0.6, 0.6) * uTexel).rgb, LUMA), ne = dot(texture2D(uScene, vUv + vec2(0.6, 0.6) * uTexel).rgb, LUMA);
+        float sw = dot(texture2D(uScene, vUv + vec2(-0.6, -0.6) * uTexel).rgb, LUMA), se = dot(texture2D(uScene, vUv + vec2(0.6, -0.6) * uTexel).rgb, LUMA), mm = dot(m, LUMA);
+        float low = min(mm, min(min(nw, ne), min(sw, se))), high = max(mm, max(max(nw, ne), max(sw, se)));
+        col = m;
+        if (high - low > max(0.03, high * 0.12)) {
+          vec2 dir = vec2(-((nw + ne) - (sw + se)), (nw + sw) - (ne + se));
+          dir = clamp(dir / (min(abs(dir.x), abs(dir.y)) + max((nw + ne + sw + se) * 0.03, 0.008)), -6.0, 6.0) * uTexel;
+          vec3 near_ = (texture2D(uScene, vUv - dir / 6.0).rgb + texture2D(uScene, vUv + dir / 6.0).rgb) * 0.5;
+          vec3 wide = near_ * 0.5 + (texture2D(uScene, vUv - dir * 0.5).rgb + texture2D(uScene, vUv + dir * 0.5).rgb) * 0.25;
+          float l = dot(wide, LUMA);
+          col = l < low || l > high ? near_ : wide;
+        }
+      }
+    #else
+      if (blur < 0.03) col = texture2D(uScene, vUv).rgb;
+    #endif
+    if (blur >= 0.03) {
       float lod = blur * 2.2;
       vec2 r = uTexel * blur * 5.5;
       col = textureLod(uScene, vUv, lod * 0.6).rgb * 0.2;
-      for (int i = 0; i < 6; i++) {
-        float a = float(i) * 1.0472 + 0.4;
-        col += textureLod(uScene, vUv + vec2(cos(a), sin(a)) * r, lod).rgb * 0.1333;
+      for (int i = 0; i < TAPS; i++) {
+        float a = float(i) * 6.2831853 / float(TAPS) + 0.4;
+        col += textureLod(uScene, vUv + vec2(cos(a), sin(a)) * r, lod).rgb * (0.8 / float(TAPS));
       }
     }
 
@@ -170,7 +198,7 @@ export function Film({ mood, season, night, soft, depth, samples, scale }: { sca
         uScene: { value: picture.texture }, uBright: { value: bright.texture }, uDepth: { value: picture.depthTexture }, uAo: { value: shade?.texture ?? null }, uTexel: { value: new THREE.Vector2() }, uGlowTexel: { value: new THREE.Vector2() },
         uPlane: { value: new THREE.Vector2() }, uBloom: { value: 1 }, uFocus: { value: 25 }, uSoft: { value: 1 }, uTime: { value: 0 }, uSaturation: { value: 1 }, uContrast: { value: 1.16 }, uWarm: { value: new THREE.Color() }, uCool: { value: new THREE.Color() },
       },
-      depth ? { DEPTH: "" } : {}
+      depth ? { DEPTH: "" } : { LITE: "" }
     );
     const ao = shade ? pass(aoFragment, { uDepth: { value: picture.depthTexture }, uUnproject: { value: new THREE.Matrix4() }, uTexel: { value: new THREE.Vector2() }, uScale: { value: 1 } }) : null;
     return { ao, shade, a: (ao?.material as THREE.ShaderMaterial | undefined)?.uniforms, picture, bright, extract, film, u: (film.material as THREE.ShaderMaterial).uniforms, e: (extract.material as THREE.ShaderMaterial).uniforms };

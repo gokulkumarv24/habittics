@@ -26,12 +26,11 @@ const GUST = /* glsl */ `
   }
 `;
 
-export const SURFACE_PARS = /* glsl */ `
-  uniform float uTime, uLampPower, uCloudShade;
-  uniform vec3 uKey, uKeyDir;
+/** Lamp light changes slowly, so it is worked out per corner and not per pixel. */
+const LAMP_PARS = /* glsl */ `
+  uniform float uLampPower;
   uniform vec4 uLamps[${MAX_LAMPS}];
-  uniform sampler2D uDetail;
-  varying vec3 vSpot;
+  varying float vLampLight;
   /** Warm pools around lamps and fires, flickering a little */
   float lampLight(vec3 p) {
     float sum = 0.0;
@@ -43,6 +42,14 @@ export const SURFACE_PARS = /* glsl */ `
     }
     return min(sum, 1.4) * uLampPower;
   }
+`;
+
+export const SURFACE_PARS = /* glsl */ `
+  uniform float uTime, uLampPower, uCloudShade;
+  uniform vec3 uKey, uKeyDir;
+  uniform sampler2D uDetail;
+  varying vec3 vSpot;
+  varying float vLampLight;
   float cloudShade(vec2 p) {
     return 1.0 - uCloudShade * smoothstep(0.5, 0.78, texture2D(uDetail, p * 0.011 + vec2(uTime * 0.0035, uTime * 0.0012)).a);
   }
@@ -71,7 +78,7 @@ export function dress<T extends THREE.MeshStandardMaterial>(m: T, s: Surface = {
   const { wind = false, flatLight = false, bump = 0, rough = 0, scale = 1.4 } = s;
   m.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, { uTime, uLamps, uLampPower, uCloudShade, uKey, uKeyDir, uDetail: { value: uDetail.value } });
-    shader.vertexShader = `uniform float uTime;\nvarying vec3 vSpot;\n${bump ? "varying vec3 vGrain, vFace;\n" : ""}${wind ? GUST : ""}` + shader.vertexShader
+    shader.vertexShader = `uniform float uTime;\nvarying vec3 vSpot;\n${LAMP_PARS}\n${bump ? "varying vec3 vGrain, vFace;\n" : ""}${wind ? GUST : ""}` + shader.vertexShader
       .replace(
         "#include <begin_vertex>",
         /* glsl */ `
@@ -88,6 +95,7 @@ export function dress<T extends THREE.MeshStandardMaterial>(m: T, s: Surface = {
           transformed.x += bend;
           transformed.z += bend * 0.45;` : ""}
         vSpot = (place * vec4(transformed, 1.0)).xyz;
+        vLampLight = lampLight(vSpot);
         `
       );
     shader.fragmentShader = `${SURFACE_PARS}\n${bump ? "varying vec3 vGrain, vFace;\n" : ""}` + shader.fragmentShader
@@ -109,7 +117,7 @@ export function dress<T extends THREE.MeshStandardMaterial>(m: T, s: Surface = {
           // Fades out before the grain gets smaller than a pixel, which would sparkle
           vec2 dh = vec2(dFdx(grain), dFdy(grain)) * ${bump.toFixed(3)} * (1.0 - smoothstep(0.01, 0.05, length(fwidth(grainUv))));
           normal = normalize(abs(det) * normal - sign(det) * (dh.x * r1 + dh.y * r2));` : ""}`)
-      .replace("#include <emissivemap_fragment>", `#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * ${LAMP_COLOR} * lampLight(vSpot);
+      .replace("#include <emissivemap_fragment>", `#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * ${LAMP_COLOR} * vLampLight;
         // Light from a large panel wraps far around a shape
         float wrap = dot(normal, (viewMatrix * vec4(uKeyDir, 0.0)).xyz) * 0.5 + 0.5;
         totalEmissiveRadiance += diffuseColor.rgb * uKey * wrap * wrap;`);

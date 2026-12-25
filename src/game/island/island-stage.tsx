@@ -341,7 +341,7 @@ export function IslandStage({ view, edit, locked = false, onInteract, children }
         {crew.map((c, i) => <Companion key={c.id} who={c} index={i} radius={radius} grid={obstacleGrid} night={night} speech={speech && speech.n % crew.length === i ? speech.text : null} reducedMotion={reducedMotion} />)}
         {mode === "explore" && <Player color={me.color} stage={me.stage} radius={radius} grid={obstacleGrid} interactables={interactables} reducedMotion={reducedMotion} onInteract={onInteract} />}
         <SplashPool reducedMotion={reducedMotion} />
-        {q.film && <Film key={tier} mood={mood} season={season} night={night || sky.phase === "dusk"} soft={mode === "overview"} depth={q.film.focus === "lens"} samples={q.film.samples} scale={q.film.scale} />}
+        {q.film && <Film key={tier} mood={mood} season={season} night={night || sky.phase === "dusk"} soft={mode === "overview"} depth={q.film.focus === "lens"} samples={q.film.samples} scale={q.film.scale * (tier === "medium" && window.devicePixelRatio > 1.2 ? 0.85 : 1)} />}
         <CameraRig radius={radius} focus={mode === "overview" && activeIndex >= 0 ? positions[activeIndex] : null} reducedMotion={reducedMotion} />
       </Canvas>
 

@@ -84,7 +84,7 @@ const haloVertex = /* glsl */ `
     vLamp = lamp;
     vec4 mv = viewMatrix * vec4(l.xyz, 1.0);
     gl_Position = projectionMatrix * mv;
-    gl_PointSize = l.y < -50.0 ? 0.0 : min(uPx * l.w * 1.15 / -mv.z, 260.0);
+    gl_PointSize = l.y < -50.0 ? 0.0 : min(uPx * l.w * 1.15 / -mv.z, 200.0);
   }
 `;
 const haloFragment = /* glsl */ `
