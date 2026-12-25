@@ -59,12 +59,12 @@ export function pinesFor(focusMinutes: number) {
   return Math.min(MAX_PINES, Math.floor(focusMinutes / MINUTES_PER_PINE));
 }
 
-/** Spots for the focus grove: scattered on land, clear of everything in `avoid`. */
-export function grovePositions(count: number, radius: number, avoid: { x: number; z: number; r: number }[]): [number, number][] {
+/** Spots for the focus grove: scattered on land, clear of everything in `avoid`. `salt` gives another pattern. */
+export function grovePositions(count: number, radius: number, avoid: { x: number; z: number; r: number }[], salt = 0): [number, number][] {
   const out: [number, number][] = [];
   for (let i = 0; out.length < count && i < 1500; i++) {
-    const a = hash(i, 5.3) * Math.PI * 2;
-    const d = radius * (0.3 + 0.52 * Math.sqrt(hash(i, 9.1)));
+    const a = hash(i, 5.3 + salt) * Math.PI * 2;
+    const d = radius * (0.3 + 0.52 * Math.sqrt(hash(i, 9.1 + salt)));
     const x = Math.cos(a) * d, z = Math.sin(a) * d;
     if (avoid.some((o) => Math.hypot(x - o.x, z - o.z) < o.r + 0.75)) continue;
     if (out.some(([ox, oz]) => Math.hypot(x - ox, z - oz) < 0.85)) continue;

@@ -18,16 +18,41 @@ economy: watering a plant calls the same `habit.setLog` action as the dashboard.
 | Pines | One per 25 focused minutes, permanent (up to 60 shown) |
 | Growing tree | The focus timer running now, on `/focus` and on the island |
 | Season | Calendar month (northern hemisphere), or the player's own choice |
+| Decorations | Placed by hand; unlocked by streaks, focus, goals, quests and level |
+| Rare flowers, visitors | Finished daily quests |
+| Bridge, boat, balloon, beacon | Projects built with partners |
 | Sound | Generated sea, wind, birds and crickets; off until switched on |
 
 Design rules: completing something can only help, nothing is lost for being
 away, and there is nothing to grind inside the game.
 
+## Decorations, quests, projects, time-lapse
+
+- **Decorations** (`src/lib/island-decor.ts`): stored as JSON in
+  `user_settings.islandLayout`, as fractions of the island radius so they stay on
+  land as it grows. The server checks unlocks and limits. Unlocks use permanent
+  progress, and placed items are never taken away.
+- **Daily quest** (`src/lib/island-quest.ts`, table `island_quests`): picked once a
+  day from what is still open, never something already done. Progress is read from
+  real activity. No quest on vacation, and missing one costs nothing.
+- **Partner projects** (`src/lib/island-build.ts`, table `shared_builds`): each
+  completed habit of either partner is a piece. The target is about 60% of both
+  weekly plans. At most one project starts per week; an unfinished one carries on.
+  Ending a partnership removes its projects.
+- **Time-lapse** (`src/lib/island-history.ts`): up to 60 past days, rebuilt from
+  dated logs and never stored. The last frame is the live island. Videos are recorded
+  in the browser (`ui/time-lapse.tsx`) and never uploaded.
+- **Creatures** (`entities/creature.tsx`, `src/lib/creature-lines.ts`): stroll, follow
+  the player, sleep at night and speak short lines.
+
+To add a decoration: one entry in `DECOR_ITEMS`, its shape in `DECOR_PARTS`
+(`entities/parts.tsx`) and an icon in `ui/decorate-bar.tsx`.
+
 ## Visiting a partner
 
 `/island?partner=<partnership id>` shows a partner's island with a cheer button.
 Only accepted partners can open it. `partner.island` returns level, the week's
-rate and unnamed plants. It never returns habit names, quit habits, goals,
+rate, unnamed plants, decorations and the project you share. It never returns habit names, quit habits, goals,
 characters or focus time, and visitors cannot water anything.
 
 ## Data flow
@@ -56,6 +81,7 @@ World rules without any 3D code live in `src/lib/island.ts` and are unit-tested.
 
 | Technique | Where | Why |
 |---|---|---|
+| Prop batching | `entities/parts.tsx` | All decorations share about 30 draw calls |
 | Instancing | `vegetation.tsx` | About 1,800 grass blades in one draw call |
 | GPU animation | sea and grass shaders | No per-blade work on the CPU |
 | Shared assets | `assets.ts` | Plants reuse a few geometries |

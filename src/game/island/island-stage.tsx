@@ -3,20 +3,25 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
 import { Canvas } from "@react-three/fiber";
+import type { ThreeEvent } from "@react-three/fiber";
 import { PerformanceMonitor } from "@react-three/drei";
 import { cn } from "@/lib/utils";
 import { localDateKey } from "@/lib/dates";
 import { getSpecies } from "@/lib/garden";
 import { grovePositions, habitPositions, islandHeight, islandRadiusFor, skyFor, unlockedDecorations } from "@/lib/island";
+import { canPlace, getDecor, type DecorItem, type PlacedItem } from "@/lib/island-decor";
 import { SEASON_LOOK, SEASONS, seasonOf, type Season } from "@/lib/season";
 import { initialQuality, QUALITY, type Quality } from "./engine/quality";
 import { Crystal, Plant3D } from "./entities/plants";
-import { Wanderer } from "./entities/creature";
+import { Companion, type CrewMember } from "./entities/creature";
+import { DECOR_PARTS, PartBatch, RARE_FLOWERS, type Placement } from "./entities/parts";
+import { SharedBuilds, type IslandBuild } from "./entities/shared-builds";
+import { geo, mat } from "./engine/assets";
 import { Dock, ground, lanternSpots, Lanterns, Lighthouse, lighthouseSpot, Monuments, monumentSpots, Rainbow, Windmill, windmillSpot } from "./entities/landmarks";
 import { Grove, PineTree } from "./entities/pines";
 import { useGame } from "./store";
 import { CameraRig } from "./systems/camera-rig";
-import type { Circle } from "./systems/colliders";
+import { resolveCollisions, SpatialGrid, type Circle } from "./systems/colliders";
 import { useKeyboardInput } from "./systems/input";
 import { Player } from "./systems/player";
 import { useSoundscape } from "./systems/soundscape";
@@ -33,14 +38,33 @@ export type Weather = keyof typeof WEATHER_LABEL;
 export interface IslandView {
   level: number;
   weather: Weather;
-  plots: { id: string; crystal: boolean; species: string; stage: number; days: number; due: boolean; status: "done" | "skipped" | "slipped" | "none" }[];
+  plots: { id: string; crystal: boolean; species: string; stage: number; days: number; due: boolean; status: "done" | "skipped" | "slipped" | "none"; hidden?: boolean }[];
   goals: { id: string; color: string }[];
   /** Lead character first: that's who you walk as */
   cast: { id: string; color: string; stage: number }[];
   pines: number;
   /** Growth (0-1) of the tree for a focus session running right now */
   growing: number | null;
+  decor: PlacedItem[];
+  /** Rare flowers earned from quests */
+  flowers: number;
+  /** Animal visiting today */
+  visitor: string | null;
+  builds: IslandBuild[];
+  /** Day shown, when it isn't today (time-lapse) */
+  dayKey?: string;
 }
+
+/** Decorating: taps on the ground and on placed things, reported in island fractions. */
+export interface StageEdit {
+  selected: number | null;
+  onGround: (at: { x: number; z: number }, fits: (d: DecorItem, ignore: number | null) => boolean) => void;
+  onItem: (index: number) => void;
+}
+
+/** Walks beside you while you have no other characters. */
+const PIP: CrewMember = { id: "pip", color: "#facc15", stage: 1 };
+const nothing = () => {};
 
 /** What the HUD gets back from the stage. */
 export interface StageControls {
@@ -52,6 +76,7 @@ export interface StageControls {
   season: SeasonChoice;
   onSeason: (s: SeasonChoice) => void;
   activeId: string | null;
+  getCanvas: () => HTMLCanvasElement | null;
 }
 export type SeasonChoice = Season | "auto";
 const SEASON_KEY = "habitflow:island-season";
@@ -92,7 +117,7 @@ function useHours() {
 const mix = (color: string, tint: string, amount: number) => `#${new THREE.Color(color).lerp(new THREE.Color(tint), amount).getHexString()}`;
 
 /** Draws any island (yours or a partner's) and runs walking, camera, sound and seasons. */
-export function IslandStage({ view, onInteract, children }: { view: IslandView; onInteract: (id: string) => void; children: (c: StageControls) => React.ReactNode }) {
+export function IslandStage({ view, edit, locked = false, onInteract, children }: { view: IslandView; edit?: StageEdit; locked?: boolean; onInteract: (id: string) => void; children: (c: StageControls) => React.ReactNode }) {
   const wrapper = useRef<HTMLDivElement>(null);
   const touch = useMedia("(pointer: coarse)");
   const reducedMotion = useMedia("(prefers-reduced-motion: reduce)");
@@ -108,9 +133,9 @@ export function IslandStage({ view, onInteract, children }: { view: IslandView; 
   const activeId = mode === "explore" ? nearbyId : selectedId;
   useKeyboardInput(mode === "explore");
   // Always arrive in overview, whatever state the last visit ended in
-  useEffect(() => () => useGame.setState({ mode: "overview", selectedId: null, nearbyId: null }), []);
+  useEffect(() => () => useGame.setState({ mode: "overview", selectedId: null, nearbyId: null, speech: null }), []);
 
-  const { level, weather, plots, goals, cast, pines, growing } = view;
+  const { level, weather, plots, goals, cast, pines, growing, decor, flowers, visitor, builds } = view;
   const hours = useHours();
   const sky = useMemo(() => skyFor(hours), [hours]);
   const night = sky.phase === "night";
@@ -121,7 +146,7 @@ export function IslandStage({ view, onInteract, children }: { view: IslandView; 
     const saved = localStorage.getItem(SEASON_KEY);
     return SEASONS.find((s) => s === saved) ?? "auto";
   });
-  const season = choice === "auto" ? seasonOf(localDateKey()) : choice;
+  const season = choice === "auto" ? seasonOf(view.dayKey ?? localDateKey()) : choice;
   const look = SEASON_LOOK[season];
   const stormy = weather === "rainy";
   const raining = stormy && season !== "winter"; // in winter a storm is heavy snow
@@ -142,16 +167,57 @@ export function IslandStage({ view, onInteract, children }: { view: IslandView; 
       ...(has.has("lighthouse") ? ring([lighthouseSpot(radius)], 0.5, "lighthouse") : []),
     ];
   }, [interactables, goals.length, radius, has]);
+  // Decorations keep their place, stepping aside if a new plant grew there
+  const placed = useMemo(() => {
+    const plants = new SpatialGrid(2);
+    interactables.forEach((c) => plants.insert(c));
+    return decor.map((p) => {
+      const d = getDecor(p.item)!;
+      let x = p.x * radius, z = p.z * radius;
+      if (!d.flat) [x, z] = resolveCollisions(x, z, d.r * 0.9, plants);
+      return { x, z, rot: p.rot, r: d.r, flat: !!d.flat, item: p.item };
+    });
+  }, [decor, radius, interactables]);
+  // Pines need 0.75 of room around things, decorations only 0.3
+  const avoid = useMemo(() => [...fixed, ...placed.map((p) => ({ x: p.x, z: p.z, r: p.r - 0.45 }))], [fixed, placed]);
   // One spare spot for the tree that is growing now
-  const grove = useMemo(() => grovePositions(pines + 1, radius, fixed), [pines, radius, fixed]);
+  const grove = useMemo(() => grovePositions(pines + 1, radius, avoid), [pines, radius, avoid]);
   const planted = useMemo(() => grove.slice(0, pines), [grove, pines]);
   const nursery = grove[pines];
-  const obstacles: Circle[] = useMemo(() => [...fixed, ...grove.map(([x, z], i) => ({ id: `pine${i}`, x, z, r: 0.22 }))], [fixed, grove]);
+  const obstacles: Circle[] = useMemo(
+    () => [...fixed, ...grove.map(([x, z], i) => ({ id: `pine${i}`, x, z, r: 0.22 })), ...placed.filter((p) => !p.flat).map((p, i) => ({ id: `decor${i}`, x: p.x, z: p.z, r: p.r * 0.85 }))],
+    [fixed, grove, placed]
+  );
+  const obstacleGrid = useMemo(() => {
+    const g = new SpatialGrid(2);
+    obstacles.forEach((o) => g.insert(o));
+    return g;
+  }, [obstacles]);
+  const props: Placement[] = useMemo(() => placed.map((p) => ({ parts: DECOR_PARTS[p.item], x: p.x, y: ground(p.x, p.z, radius), z: p.z, rot: p.rot })), [placed, radius]);
+  const rare: Placement[] = useMemo(
+    () => grovePositions(Math.min(flowers, 40), radius, avoid, 3.7).map(([x, z], i) => ({ parts: RARE_FLOWERS[i % RARE_FLOWERS.length], x, y: ground(x, z, radius), z, rot: i })),
+    [flowers, radius, avoid]
+  );
+  // Grass stays out from under plants and decorations
+  const bare = useMemo(() => [...spots, ...placed.map((p): [number, number] => [p.x, p.z])], [spots, placed]);
+
+  const crew: CrewMember[] = useMemo(() => {
+    if (locked) return [];
+    const others: CrewMember[] = mode === "explore" ? cast.slice(1) : cast;
+    return [...(others.length ? others : [PIP]), ...(visitor ? [{ id: `visitor-${visitor}`, color: "", stage: 3, visitor }] : [])];
+  }, [cast, mode, visitor, locked]);
+  const speech = useGame((s) => s.speech);
+  const tapGround = (e: ThreeEvent<MouseEvent>) => {
+    if (!edit || e.delta > 8) return; // a drag turns the camera
+    const { x, z } = e.point;
+    edit.onGround({ x: x / radius, z: z / radius }, (d, ignore) => canPlace(d, x, z, islandHeight(x, z, radius), fixed, placed.filter((_, i) => i !== ignore)));
+  };
+  const picked = edit && edit.selected !== null ? placed[edit.selected] : undefined;
   const pineColor = mix("#2f8f4e", look.leafTint, season === "winter" ? 0.45 : 0);
 
   const activeIndex = plots.findIndex((p) => p.id === activeId);
   // Anything that changes a shadow-casting shape
-  const shadowKey = `${radius}|${goals.length}|${pines}|${Math.floor((growing ?? 0) * 8)}|${[...has].join()}|${plots.map((p) => `${p.id}${p.stage}${p.species}`).join()}`;
+  const shadowKey = `${radius}|${goals.length}|${pines}|${Math.floor((growing ?? 0) * 8)}|${[...has].join()}|${plots.map((p) => `${p.id}${p.stage}${p.species}${p.hidden ? 0 : 1}`).join()}|${placed.map((p) => `${p.item}${p.x.toFixed(2)},${p.z.toFixed(2)},${p.rot}`).join()}|${flowers}|${builds.map((b) => b.kind + b.fraction).join()}`;
   const me = cast[0] ?? { color: "#16a34a", stage: 1 };
 
   return (
@@ -169,16 +235,19 @@ export function IslandStage({ view, onInteract, children }: { view: IslandView; 
         <fog attach="fog" args={[sky.fog, 35, 110]} />
         <SkyDome phase={sky.phase} sun={sky.sun} />
         <Lighting sky={sky} shadowMapSize={q.shadowMap} signature={shadowKey} />
-        <Terrain radius={radius} look={look} />
+        <group onClick={edit ? tapGround : undefined}>
+          <Terrain radius={radius} look={look} />
+        </group>
         <Ocean night={night} />
-        <Vegetation radius={radius} avoid={spots} grassCount={season === "winter" ? Math.round(q.grass * 0.35) : q.grass} flowerCount={Math.round(q.flowers * look.flowers)} blade={look.blade} reducedMotion={reducedMotion} />
+        <Vegetation radius={radius} avoid={bare} grassCount={season === "winter" ? Math.round(q.grass * 0.35) : q.grass} flowerCount={Math.round(q.flowers * look.flowers)} blade={look.blade} reducedMotion={reducedMotion} />
         <Clouds weather={weather} reducedMotion={reducedMotion} />
         <Rain active={raining} reducedMotion={reducedMotion} />
         <SeasonParticles key={season} season={season} heavy={stormy && season === "winter"} reducedMotion={reducedMotion} />
         <Fireflies radius={radius} active={night && season !== "winter"} reducedMotion={reducedMotion} />
 
         {plots.map((p, i) => {
-          const common = { id: p.id, position: positions[i], highlighted: p.id === activeId, phase: i * 0.9, reducedMotion, onSelect: select };
+          if (p.hidden) return null;
+          const common = { id: p.id, position: positions[i], highlighted: p.id === activeId, phase: i * 0.9, reducedMotion, onSelect: edit || locked ? nothing : select };
           if (p.crystal) return <Crystal key={p.id} {...common} days={p.days} slipped={p.status === "slipped"} />;
           const sp = getSpecies(p.species);
           return (
@@ -202,6 +271,10 @@ export function IslandStage({ view, onInteract, children }: { view: IslandView; 
             <PineTree growth={growing} color={pineColor} />
           </group>
         )}
+        <PartBatch placements={props} onPick={edit?.onItem} />
+        <PartBatch placements={rare} />
+        <SharedBuilds builds={builds} radius={radius} reducedMotion={reducedMotion} />
+        {picked && <mesh geometry={geo.ring()} material={mat("#fde047", { basic: true, opacity: 0.95 })} position={[picked.x, ground(picked.x, picked.z, radius) + 0.14, picked.z]} scale={picked.r * 1.7 + 0.2} />}
         <Monuments goals={goals} radius={radius} />
         {has.has("lanterns") && <Lanterns radius={radius} lit={night || sky.phase === "dusk"} />}
         {has.has("dock") && <Dock radius={radius} />}
@@ -209,8 +282,8 @@ export function IslandStage({ view, onInteract, children }: { view: IslandView; 
         {has.has("lighthouse") && <Lighthouse radius={radius} night={night} reducedMotion={reducedMotion} />}
         {has.has("rainbow") && !night && !stormy && <Rainbow radius={radius} />}
 
-        {cast.map((c, i) => (i === 0 && mode === "explore" ? null : <Wanderer key={c.id} index={i} color={c.color} stage={c.stage} radius={radius} reducedMotion={reducedMotion} />))}
-        {mode === "explore" && <Player color={me.color} stage={me.stage} radius={radius} obstacles={obstacles} interactables={interactables} reducedMotion={reducedMotion} onInteract={onInteract} />}
+        {crew.map((c, i) => <Companion key={c.id} who={c} index={i} radius={radius} grid={obstacleGrid} night={night} speech={speech && speech.n % crew.length === i ? speech.text : null} reducedMotion={reducedMotion} />)}
+        {mode === "explore" && <Player color={me.color} stage={me.stage} radius={radius} grid={obstacleGrid} interactables={interactables} reducedMotion={reducedMotion} onInteract={onInteract} />}
         <SplashPool reducedMotion={reducedMotion} />
         <CameraRig radius={radius} focus={mode === "overview" && activeIndex >= 0 ? positions[activeIndex] : null} reducedMotion={reducedMotion} />
       </Canvas>
@@ -227,6 +300,7 @@ export function IslandStage({ view, onInteract, children }: { view: IslandView; 
           setChoice(s);
         },
         activeId,
+        getCanvas: () => wrapper.current?.querySelector("canvas") ?? null,
       })}
     </div>
   );

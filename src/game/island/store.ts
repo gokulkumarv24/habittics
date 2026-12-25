@@ -1,6 +1,7 @@
 "use client";
 
 import { create } from "zustand";
+import { lineFor, type SpeechMoment } from "@/lib/creature-lines";
 import { soundscape } from "./systems/soundscape";
 
 /**
@@ -8,7 +9,7 @@ import { soundscape } from "./systems/soundscape";
  * and the DOM HUD. Hot values (movement vector, player position) live in refs
  * on the store and are mutated without re-rendering React.
  */
-export type CameraMode = "overview" | "explore";
+export type CameraMode = "overview" | "explore" | "decorate";
 
 export interface Splash {
   x: number;
@@ -21,6 +22,8 @@ interface GameState {
   mode: CameraMode;
   selectedId: string | null;
   nearbyId: string | null;
+  /** What a creature is saying; `n` picks who says it */
+  speech: { text: string; n: number } | null;
   setMode: (m: CameraMode) => void;
   select: (id: string | null) => void;
   setNearby: (id: string | null) => void;
@@ -30,6 +33,7 @@ interface GameState {
     player: { x: number; z: number; yaw: number };
     splashes: Splash[];
     interactRequested: boolean;
+    cheeredAt: number; // creatures jump for a moment after this
   };
 }
 
@@ -37,16 +41,27 @@ export const useGame = create<GameState>()((set) => ({
   mode: "overview",
   selectedId: null,
   nearbyId: null,
+  speech: null,
   setMode: (mode) => set({ mode }),
   select: (selectedId) => set({ selectedId }),
   setNearby: (nearbyId) => set((s) => (s.nearbyId === nearbyId ? s : { nearbyId })),
-  live: { move: { x: 0, z: 0 }, player: { x: 0, z: 2, yaw: 0 }, splashes: [], interactRequested: false },
+  live: { move: { x: 0, z: 0 }, player: { x: 0, z: 2, yaw: 0 }, splashes: [], interactRequested: false, cheeredAt: -1e9 },
 }));
 
 /** Queue a water splash (rendered by the pooled particle system). */
 export function emitSplash(x: number, y: number, z: number) {
   soundscape.splash();
+  useGame.getState().live.cheeredAt = performance.now();
   const live = useGame.getState().live;
   live.splashes.push({ x, y, z, t0: performance.now() });
   if (live.splashes.length > 12) live.splashes.shift();
+}
+
+let quiet: ReturnType<typeof setTimeout> | undefined;
+/** Lets one creature say a line for a few seconds. */
+export function speak(moment: SpeechMoment) {
+  const n = Math.floor(Math.random() * 1000);
+  useGame.setState({ speech: { text: lineFor(moment, n), n } });
+  clearTimeout(quiet);
+  quiet = setTimeout(() => useGame.setState({ speech: null }), 3500);
 }

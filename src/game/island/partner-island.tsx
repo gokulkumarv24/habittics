@@ -6,9 +6,11 @@ import { toast } from "sonner";
 import { trpc } from "@/lib/trpc";
 import { getArchetype } from "@/lib/characters";
 import { cn } from "@/lib/utils";
+import { buildsOnIsland } from "@/lib/island-build";
 import { weatherFor } from "@/components/dashboard/garden-weather";
 import { IslandLoading } from "./ui/loading";
 import { IslandStage, WEATHER_LABEL, type IslandView } from "./island-stage";
+import { BuildProgress } from "./ui/build-progress";
 import { ControlBar, glass } from "./ui/controls";
 import { Joystick } from "./ui/joystick";
 import { useGame } from "./store";
@@ -49,6 +51,10 @@ export default function PartnerIsland({ id }: { id: string }) {
     cast: exploring && lead ? [{ id: lead.id, color: getArchetype(lead.archetype)?.color ?? "#16a34a", stage: lead.stage.index }] : [],
     pines: 0,
     growing: null,
+    decor: data.decor,
+    flowers: 0,
+    visitor: null,
+    builds: buildsOnIsland([{ kind: data.build.kind, fraction: data.build.pieces / data.build.target }, ...data.build.finished.map((kind) => ({ kind, fraction: 1 }))]),
   };
 
   return (
@@ -56,10 +62,11 @@ export default function PartnerIsland({ id }: { id: string }) {
       {(c) => (
         <div className="pointer-events-none absolute inset-0 p-3 sm:p-4 flex flex-col">
           <div className="flex items-start justify-between gap-2">
-            <div className={cn("pointer-events-auto rounded-2xl px-3.5 py-2.5", glass)}>
+            <div className={cn("pointer-events-auto min-w-0 max-w-[13.5rem] sm:max-w-xs rounded-2xl px-3.5 py-2.5", glass)}>
               <Link href="/partners" className="text-xs text-muted-foreground hover:text-foreground inline-flex items-center gap-1"><ArrowLeft className="w-3 h-3" /> Partners</Link>
               <h1 className="text-sm font-bold">{data.name}&apos;s island</h1>
               <p className="text-xs text-muted-foreground">Lv {data.level} · {data.todayDone}/{data.todayTotal} watered · {WEATHER_LABEL[view.weather]}</p>
+              <div className="mt-2 pt-2 border-t"><BuildProgress build={data.build} partner={data.name} /></div>
             </div>
             <ControlBar {...c} />
           </div>

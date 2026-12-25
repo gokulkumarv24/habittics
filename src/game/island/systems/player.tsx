@@ -8,7 +8,7 @@ import { accumulate, FIXED_STEP } from "../engine/loop";
 import { BlobShadow, CreatureBody } from "../entities/creature";
 import { useGame } from "../store";
 import { soundscape } from "./soundscape";
-import { nearest, resolveCollisions, SpatialGrid, type Circle } from "./colliders";
+import { nearest, resolveCollisions, type Circle, type SpatialGrid } from "./colliders";
 
 const SPEED = 3.6;
 const PLAYER_RADIUS = 0.3;
@@ -19,18 +19,13 @@ const SHORE = 0.08; // lowest ground the player may stand on
  * The player: camera-relative input → fixed 60 Hz simulation (move, collide,
  * stay ashore) → interpolated rendering.
  */
-export function Player({ color, stage, radius, obstacles, interactables, reducedMotion, onInteract }: { color: string; stage: number; radius: number; obstacles: Circle[]; interactables: Circle[]; reducedMotion: boolean; onInteract: (id: string) => void }) {
+export function Player({ color, stage, radius, grid, interactables, reducedMotion, onInteract }: { color: string; stage: number; radius: number; grid: SpatialGrid; interactables: Circle[]; reducedMotion: boolean; onInteract: (id: string) => void }) {
   const camera = useThree((s) => s.camera);
   const root = useRef<THREE.Group>(null);
   const body = useRef<THREE.Group>(null);
   const start = useGame.getState().live.player;
   const sim = useRef({ x: start.x, z: start.z, px: start.x, pz: start.z, acc: 0, yaw: start.yaw, walk: 0 });
   const forward = useMemo(() => new THREE.Vector3(), []);
-  const grid = useMemo(() => {
-    const g = new SpatialGrid(2);
-    obstacles.forEach((o) => g.insert(o));
-    return g;
-  }, [obstacles]);
 
   useFrame((_, dt) => {
     const { live, setNearby } = useGame.getState();

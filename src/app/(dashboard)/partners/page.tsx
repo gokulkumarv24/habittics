@@ -69,7 +69,7 @@ export default function PartnersPage() {
         <CardContent className="p-4 flex gap-3 text-sm">
           <ShieldCheck className="w-5 h-5 text-primary shrink-0 mt-0.5" />
           <p className="text-muted-foreground">
-            Partners see only your <b>progress today</b>, <b>weekly rate</b>, <b>top streaks</b>, and a view of your <b>island with unnamed plants</b>. Never your journal, mood, notes or quit habits.
+            Partners see only your <b>progress today</b>, <b>weekly rate</b>, <b>top streaks</b>, and a view of your <b>island with unnamed plants</b>, its decorations and your shared project. Never your journal, mood, notes or quit habits.
           </p>
         </CardContent>
       </Card>

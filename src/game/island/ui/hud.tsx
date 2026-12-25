@@ -2,15 +2,17 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { ArrowUpRight, Coffee, Droplet, HelpCircle, Lock, ShieldCheck, Sparkles, TreePine, Undo2, X } from "lucide-react";
+import { ArrowUpRight, Check, Clapperboard, Coffee, Droplet, Hammer, HelpCircle, Lock, Paintbrush, ShieldCheck, Sparkles, TreePine, Undo2, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { DECORATIONS } from "@/lib/island";
+import { QUEST_LINK, questText, visitorName, type QuestKind } from "@/lib/island-quest";
 import { getSpecies } from "@/lib/garden";
 import { streakShort } from "@/lib/streak";
 import { getGrowthLabel } from "@/components/garden/plant";
 import { statusOf, type HabitListItem, type LogStatus } from "@/hooks/use-habit-actions";
 import type { StageControls } from "../island-stage";
 import { useGame } from "../store";
+import { BuildProgress, type BuildInfo } from "./build-progress";
 import { ControlBar, glass, iconBtn } from "./controls";
 import { Joystick } from "./joystick";
 
@@ -25,13 +27,19 @@ export interface HudProps extends StageControls {
   growing: boolean;
   weather: string;
   habit: HabitListItem | null;
+  quest: { kind: QuestKind; target: number; habitTitle: string | null; progress: number; completed: boolean; missed: boolean; reward: string } | null;
+  builds: (BuildInfo & { partnershipId: string; partner: string })[];
+  onDecorate: (() => void) | null;
+  onTimeLapse: () => void;
+  lapseLoading: boolean;
   onWaterAll: () => void;
   onSet: (h: HabitListItem, s: LogStatus) => void;
 }
 
 /** Plain DOM over the canvas: crisp text, real buttons, readable by screen readers. */
 export function Hud(p: HudProps) {
-  const [help, setHelp] = useState(false);
+  const [panel, setPanel] = useState<"help" | "builds" | null>(null);
+  const toggle = (p: "help" | "builds") => setPanel((x) => (x === p ? null : p));
   const mode = useGame((s) => s.mode);
   const select = useGame((s) => s.select);
   const exploring = mode === "explore";
@@ -40,9 +48,9 @@ export function Hud(p: HudProps) {
   return (
     <div className="pointer-events-none absolute inset-0 p-3 sm:p-4 flex flex-col">
       <div className="flex items-start justify-between gap-2">
-        <div className={cn("pointer-events-auto rounded-2xl px-3.5 py-2.5", glass)}>
+        <div className={cn("pointer-events-auto shrink-0 w-[11rem] sm:w-auto sm:max-w-xs rounded-2xl px-3.5 py-2.5", glass)}>
           <h1 className="text-sm font-bold flex items-center gap-1.5">
-            Habit Island <span className="text-[10px] font-medium px-1.5 py-0.5 rounded-full bg-primary/15 text-primary">Lv {p.level}</span>
+            Habit Island <span className="text-[10px] whitespace-nowrap font-medium px-1.5 py-0.5 rounded-full bg-primary/15 text-primary">Lv {p.level}</span>
           </h1>
           <p className="text-xs text-muted-foreground mt-0.5">{p.onVacation ? "On vacation" : `${p.watered}/${p.total} watered`} · {p.weather}</p>
           {(p.pines > 0 || p.growing) && <p className="text-xs text-muted-foreground flex items-center gap-1"><TreePine className="w-3 h-3" /> {p.pines} {p.pines === 1 ? "pine" : "pines"} from focus{p.growing && ", one growing"}</p>}
@@ -51,23 +59,45 @@ export function Hud(p: HudProps) {
               <Droplet className="w-3.5 h-3.5" fill="currentColor" /> Water all {p.thirsty}
             </button>
           )}
+          {p.quest && <QuestLine quest={p.quest} />}
         </div>
         <ControlBar {...p}>
-          <button type="button" onClick={() => setHelp((h) => !h)} className={iconBtn} aria-label="How the island works" aria-expanded={help}><HelpCircle className="w-4 h-4" /></button>
+          {!exploring && (
+            <>
+              {p.onDecorate && <button type="button" onClick={p.onDecorate} className={iconBtn} aria-label="Decorate" title="Decorate"><Paintbrush className="w-4 h-4" /></button>}
+              <button type="button" onClick={p.onTimeLapse} disabled={p.lapseLoading} className={cn(iconBtn, "disabled:opacity-60")} aria-label="Time-lapse" title="Watch your island grow"><Clapperboard className="w-4 h-4" /></button>
+            </>
+          )}
+          {p.builds.length > 0 && <button type="button" onClick={() => toggle("builds")} className={iconBtn} aria-label="Partner projects" title="Partner projects" aria-expanded={panel === "builds"}><Hammer className="w-4 h-4" /></button>}
+          <button type="button" onClick={() => toggle("help")} className={iconBtn} aria-label="How the island works" aria-expanded={panel === "help"}><HelpCircle className="w-4 h-4" /></button>
         </ControlBar>
       </div>
 
-      {help && (
+      {panel === "builds" && (
+        <div className={cn("pointer-events-auto mt-2 self-end w-full max-w-sm rounded-2xl p-4 space-y-3 overflow-y-auto", glass)}>
+          <div className="flex items-center justify-between">
+            <p className="text-sm font-semibold">Partner projects</p>
+            <button type="button" onClick={() => setPanel(null)} aria-label="Close"><X className="w-4 h-4" /></button>
+          </div>
+          <p className="text-xs text-muted-foreground">Every habit either of you completes adds a piece.</p>
+          {p.builds.map((b) => <BuildProgress key={b.partnershipId} build={b} partner={b.partner} />)}
+        </div>
+      )}
+
+      {panel === "help" && (
         <div className={cn("pointer-events-auto mt-2 self-end w-full max-w-sm rounded-2xl p-4 text-xs space-y-2 overflow-y-auto", glass)}>
           <div className="flex items-center justify-between">
             <p className="text-sm font-semibold">How your island works</p>
-            <button type="button" onClick={() => setHelp(false)} aria-label="Close"><X className="w-4 h-4" /></button>
+            <button type="button" onClick={() => setPanel(null)} aria-label="Close"><X className="w-4 h-4" /></button>
           </div>
           <p><b>Plants are your habits.</b> A longer streak grows them from seed to tree, with blossoms at 30 days.</p>
           <p><b>A blue drop</b> means the habit is due today. Watering the plant logs the habit.</p>
           <p><b>Crystals are habits you&apos;re quitting.</b> They grow with every clean day.</p>
           <p><b>Monuments</b> on the shore are goals you completed.</p>
           <p><b>Pines</b> grow from focus: one for every 25 minutes, and they stay for good. {p.growing ? "Yours is growing right now." : <Link href="/focus" className="text-primary underline">Start a focus session</Link>}</p>
+          <p><b>Decorate</b> with the brush. New pieces unlock through streaks, focus, goals and quests, and stay unlocked.</p>
+          <p><b>Daily quest:</b> one small goal. It earns a rare flower for good, or a visitor for the day. Skipping it costs nothing.</p>
+          <p><b>Partner projects:</b> {p.builds.length ? "habits you both complete add pieces." : <><Link href="/partners" className="text-primary underline">add a partner</Link> to build something together.</>}</p>
           <p><b>Weather</b> shows this week&apos;s consistency. Day and night follow your clock.</p>
           <p><b>Walk mode:</b> {p.touch ? "use the joystick, then tap Water." : "WASD or arrow keys to move, E to water, drag to look around."}</p>
           <div className="pt-2 border-t">
@@ -93,6 +123,24 @@ export function Hud(p: HudProps) {
         )}
         {exploring && p.touch && <div className="order-first shrink-0"><Joystick /></div>}
       </div>
+    </div>
+  );
+}
+
+function QuestLine({ quest }: { quest: NonNullable<HudProps["quest"]> }) {
+  const link = !quest.completed && QUEST_LINK[quest.kind];
+  const text = questText(quest);
+  return (
+    <div className="mt-2 pt-2 border-t text-xs" data-testid="quest">
+      <p className="font-semibold flex items-center gap-1">
+        {quest.completed ? <Check className="w-3.5 h-3.5 text-primary shrink-0" /> : <Sparkles className="w-3.5 h-3.5 text-amber-500 shrink-0" />} {quest.completed ? "Quest done" : "Today's quest"}
+      </p>
+      <p className="text-muted-foreground break-words">
+        {quest.completed
+          ? quest.reward === "flower" ? "A rare flower grew on your island." : `Today ${visitorName(quest.reward)} is visiting.`
+          : quest.missed ? "Noon has passed. A new one comes tomorrow."
+          : <>{link ? <Link href={link} className="text-primary underline">{text}</Link> : text}{quest.target > 1 && ` · ${quest.progress}/${quest.target}`}</>}
+      </p>
     </div>
   );
 }

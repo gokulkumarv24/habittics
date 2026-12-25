@@ -6,10 +6,10 @@ import { useFrame, useThree } from "@react-three/fiber";
 import { OrbitControls } from "@react-three/drei";
 import { islandHeight } from "@/lib/island";
 import { clampDelta } from "../engine/loop";
-import { useGame } from "../store";
+import { useGame, type CameraMode } from "../store";
 
 /** Tall phone screens see less to the sides, so overview starts further out. */
-const distanceFor = (mode: "overview" | "explore", aspect: number) => (mode === "explore" ? 9 : aspect < 1 ? 37 : 25);
+const distanceFor = (mode: CameraMode, aspect: number) => (mode === "explore" ? 9 : aspect < 1 ? 37 : 25);
 
 /**
  * One orbit camera, two behaviours. Overview circles the island and glides to a

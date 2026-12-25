@@ -13,6 +13,7 @@ import { isPushConfigured, sendPushToUser } from "@/server/services/push";
 import { makeScheduler } from "@/server/services/schedule";
 import { getHabitViews, userTodayKey } from "@/server/services/habit-view";
 import { getGardenStats } from "@/server/services/garden";
+import { getLayout, getSharedBuild } from "@/server/services/island";
 import { getStage } from "@/lib/garden";
 import { streakShort } from "@/lib/streak";
 import { updateStreak } from "@/server/services/habit-log";
@@ -100,7 +101,7 @@ export const partnerRouter = createTRPCRouter({
 
   /**
    * A partner's island, read-only. Plants carry no titles, and quit habits,
-   * goals and characters are left out: only what partners already share.
+   * goals and characters are left out. Decorations and your shared build are shown.
    */
   island: protectedProcedure.input(z.object({ id: z.string() })).query(async ({ ctx, input }) => {
     const userId = ctx.session.user.id!;
@@ -111,12 +112,16 @@ export const partnerRouter = createTRPCRouter({
     const iAmInviter = p.inviterId === userId;
     const otherId = iAmInviter ? p.inviteeId! : p.inviterId;
     const lastNudge = iAmInviter ? p.lastNudgeByInviter : p.lastNudgeByInvitee;
-    const [snapshot, garden, habits] = await Promise.all([
+    const [snapshot, garden, habits, decor, build] = await Promise.all([
       partnerSnapshot(ctx.db, otherId),
       getGardenStats(ctx.db, otherId),
       userTodayKey(ctx.db, otherId).then((k) => getHabitViews(ctx.db, otherId, k, { isArchived: false, kind: { not: "QUIT" } })),
+      getLayout(ctx.db, otherId),
+      userTodayKey(ctx.db, userId).then((k) => getSharedBuild(ctx.db, p, userId, k)),
     ]);
     return {
+      decor: decor.map(({ item, x, z, rot }) => ({ item, x, z, rot, at: "" })),
+      build,
       name: snapshot.user?.name?.split(" ")[0] ?? "Your partner",
       level: garden.level,
       weekRate: snapshot.weekRate,

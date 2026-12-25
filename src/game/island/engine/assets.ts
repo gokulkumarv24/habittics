@@ -34,7 +34,7 @@ export const geo = {
   disc: () => cached("disc", () => new THREE.CircleGeometry(1, 20).rotateX(-Math.PI / 2)),
 };
 
-interface MatOpts {
+export interface MatOpts {
   emissive?: string;
   emissiveIntensity?: number;
   flat?: boolean;

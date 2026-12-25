@@ -81,6 +81,7 @@ model User {
   ideas         Idea[]
   characters    Character[]
   planTemplates PlanTemplate[]
+  islandQuests  IslandQuest[]
   reviews       WeeklyReview[]
   focusSessions FocusSession[]
   pushSubscriptions PushSubscription[]
@@ -302,6 +303,7 @@ model UserSettings {
   onboardedAt  DateTime? // set when the first-run welcome flow is finished or skipped
   vacationStart DateTime? @db.Date // vacation mode: scheduled days inside [start, until] are forgiven
   vacationUntil DateTime? @db.Date // (kept after the trip so past streaks stay correct)
+  islandLayout  Json?     // decorations placed on the 3D island (see src/lib/island-decor.ts)
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
@@ -438,6 +440,7 @@ model Partnership {
 
   inviter User  @relation("PartnerInviter", fields: [inviterId], references: [id], onDelete: Cascade)
   invitee User? @relation("PartnerInvitee", fields: [inviteeId], references: [id], onDelete: Cascade)
+  builds  SharedBuild[]
 
   @@index([inviterId])
   @@index([inviteeId])
@@ -533,4 +536,38 @@ model PlanTemplate {
 
   @@index([userId])
   @@map("plan_templates")
+}
+
+/// One small optional goal a day on the island, picked from the user's real data.
+model IslandQuest {
+  id          String    @id @default(cuid())
+  userId      String
+  date        DateTime  @db.Date
+  kind        String    // see src/lib/island-quest.ts
+  target      Int
+  habitId     String?
+  reward      String    // "flower" or a visitor id
+  completedAt DateTime?
+  createdAt   DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, date])
+  @@map("island_quests")
+}
+
+/// Something two partners build together; every completed habit adds a piece.
+model SharedBuild {
+  id            String    @id @default(cuid())
+  partnershipId String
+  startDate     DateTime  @db.Date
+  kind          String    // see src/lib/island-build.ts
+  target        Int
+  completedAt   DateTime?
+  createdAt     DateTime  @default(now())
+
+  partnership Partnership @relation(fields: [partnershipId], references: [id], onDelete: Cascade)
+
+  @@unique([partnershipId, startDate])
+  @@map("shared_builds")
 }

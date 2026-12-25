@@ -109,6 +109,7 @@ export function FocusTicker() {
         void utils.focus.invalidate();
         void utils.habit.invalidate();
         void utils.garden.invalidate();
+        void utils.island.overview.invalidate();
         void utils.task.invalidate();
       })
       .catch(() => toast.error("Couldn't log the session — check your connection"));

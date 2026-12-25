@@ -10,6 +10,7 @@ import { checkInRouter, focusRouter, gardenRouter, reviewRouter } from "@/server
 import { taskRouter } from "@/server/routers/task.router";
 import { ideaRouter } from "@/server/routers/idea.router";
 import { characterRouter } from "@/server/routers/character.router";
+import { islandRouter } from "@/server/routers/island.router";
 import { importRouter, partnerRouter, pushRouter } from "@/server/routers/social.router";
 
 export const appRouter = createTRPCRouter({
@@ -30,6 +31,7 @@ export const appRouter = createTRPCRouter({
   task: taskRouter,
   idea: ideaRouter,
   character: characterRouter,
+  island: islandRouter,
 });
 
 export type AppRouter = typeof appRouter;

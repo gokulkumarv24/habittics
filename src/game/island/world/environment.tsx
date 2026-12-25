@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
 import { useFrame } from "@react-three/fiber";
 import { Sky, Stars } from "@react-three/drei";
@@ -43,6 +43,7 @@ export function Terrain({ radius, look }: { radius: number; look: SeasonLook }) 
     g.computeVertexNormals();
     return g;
   }, [radius, look]);
+  useEffect(() => () => geometry.dispose(), [geometry]);
 
   return (
     <mesh geometry={geometry} receiveShadow>
@@ -54,9 +55,9 @@ export function Terrain({ radius, look }: { radius: number; look: SeasonLook }) 
 const oceanVertex = /* glsl */ `
   uniform float uTime;
   varying float vWave;
-  varying vec2 vUv;
+  varying float vDist;
   void main() {
-    vUv = uv;
+    vDist = length(position.xy);
     vec3 p = position;
     float w = sin(p.x * 0.35 + uTime * 0.9) * 0.09 + cos(p.y * 0.42 + uTime * 1.2) * 0.07 + sin((p.x + p.y) * 0.8 + uTime * 1.7) * 0.03;
     p.z += w;
@@ -69,11 +70,11 @@ const oceanFragment = /* glsl */ `
   uniform vec3 uShallow;
   uniform float uNight;
   varying float vWave;
-  varying vec2 vUv;
+  varying float vDist;
   void main() {
-    float d = distance(vUv, vec2(0.5));
-    vec3 col = mix(uShallow, uDeep, smoothstep(0.08, 0.42, d));
+    vec3 col = mix(uShallow, uDeep, smoothstep(11.0, 59.0, vDist));
     col += vec3(0.12, 0.16, 0.16) * smoothstep(0.02, 0.16, vWave); // soft highlight on wave crests
+    col = mix(col, vec3(0.80, 0.90, 0.95), smoothstep(60.0, 150.0, vDist) * 0.85); // haze hides the edge
     col = mix(col, col * 0.35 + vec3(0.02, 0.04, 0.12), uNight);
     gl_FragColor = vec4(col, 1.0);
   }
@@ -101,7 +102,7 @@ export function Ocean({ night }: { night: boolean }) {
   });
   return (
     <mesh rotation-x={-Math.PI / 2} position-y={0.02}>
-      <planeGeometry args={[140, 140, 72, 72]} />
+      <ringGeometry args={[0.01, 150, 72, 60]} />
       <shaderMaterial ref={material} uniforms={uniforms} vertexShader={oceanVertex} fragmentShader={oceanFragment} />
     </mesh>
   );

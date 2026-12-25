@@ -75,6 +75,7 @@ export function useHabitActions() {
     void utils.goal.getAll.invalidate();
     void utils.notification.invalidate();
     void utils.garden.invalidate();
+    void utils.island.overview.invalidate();
   }, [utils]);
 
   const setStatus = useCallback(
