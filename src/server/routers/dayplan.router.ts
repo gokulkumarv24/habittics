@@ -1,32 +1,19 @@
 import { z } from "zod";
 import { TRPCError } from "@trpc/server";
 import { createTRPCRouter, protectedProcedure } from "@/server/trpc";
-import { DATE_KEY_REGEX, dateKeyToUtcDate, localDateKey } from "@/lib/dates";
+import { addDaysToKey, DATE_KEY_REGEX, dateKeyToUtcDate, localDateKey, utcDateToKey } from "@/lib/dates";
+import { isValidRule } from "@/lib/recurrence";
+import { clearFuture, ensurePlan, getPlan, getReality, getRhythm } from "@/server/services/planner";
 
 const dateKeySchema = z.string().regex(DATE_KEY_REGEX, "Expected yyyy-MM-dd");
+const hhmm = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/);
+const MAX_REPEATS = 50;
 
 export const dayPlanRouter = createTRPCRouter({
   // Get or create plan for a specific date
   getByDate: protectedProcedure
     .input(z.object({ date: dateKeySchema }))
-    .query(async ({ ctx, input }) => {
-      const userId = ctx.session.user.id!;
-      const date = dateKeyToUtcDate(input.date);
-
-      let plan = await ctx.db.dayPlan.findUnique({
-        where: { userId_date: { userId, date } },
-        include: { items: { orderBy: { order: "asc" } } },
-      });
-
-      if (!plan) {
-        plan = await ctx.db.dayPlan.create({
-          data: { userId, date },
-          include: { items: { orderBy: { order: "asc" } } },
-        });
-      }
-
-      return plan;
-    }),
+    .query(({ ctx, input }) => getPlan(ctx.db, ctx.session.user.id!, input.date)),
 
   // Update day note/intention
   updateNote: protectedProcedure
@@ -142,7 +129,7 @@ export const dayPlanRouter = createTRPCRouter({
       const userId = ctx.session.user.id!;
       const from = await ctx.db.dayPlan.findUnique({
         where: { userId_date: { userId, date: dateKeyToUtcDate(input.fromDate) } },
-        include: { items: { where: { completed: false } } },
+        include: { items: { where: { completed: false, repeatId: null } } }, // repeating blocks come back by themselves
       });
       if (!from?.items.length) return { moved: 0 };
       const to = await ctx.db.dayPlan.upsert({
@@ -165,7 +152,7 @@ export const dayPlanRouter = createTRPCRouter({
       const userId = ctx.session.user.id!;
       const plan = await ctx.db.dayPlan.findUnique({
         where: { userId_date: { userId, date: dateKeyToUtcDate(input.date) } },
-        include: { items: { orderBy: [{ startTime: "asc" }, { order: "asc" }] } },
+        include: { items: { where: { repeatId: null }, orderBy: [{ startTime: "asc" }, { order: "asc" }] } }, // repeating blocks appear by themselves
       });
       if (!plan?.items.length) throw new TRPCError({ code: "BAD_REQUEST", message: "Plan some items first" });
       if ((await ctx.db.planTemplate.count({ where: { userId } })) >= 20) {
@@ -225,10 +212,12 @@ export const dayPlanRouter = createTRPCRouter({
         endTime: z.string().regex(/^\d{2}:\d{2}$/).nullable().optional(),
         priority: z.number().min(0).max(2).optional(),
         color: z.string().optional(),
+        /** Also change this repeating block on later days */
+        future: z.boolean().default(false),
       })
     )
     .mutation(async ({ ctx, input }) => {
-      const { itemId, ...data } = input;
+      const { itemId, future, ...data } = input;
       const item = await ctx.db.dayPlanItem.findFirst({
         where: { id: itemId },
         include: { dayPlan: true },
@@ -237,8 +226,83 @@ export const dayPlanRouter = createTRPCRouter({
         throw new TRPCError({ code: "NOT_FOUND", message: "Item not found" });
       }
 
+      if (future && item.repeatId) {
+        const { description: _, ...rule } = data;
+        await ctx.db.planRepeat.updateMany({ where: { id: item.repeatId, userId: ctx.session.user.id! }, data: rule });
+        await ctx.db.dayPlanItem.updateMany({ where: { repeatId: item.repeatId, completed: false, dayPlan: { userId: ctx.session.user.id!, date: { gt: item.dayPlan.date } } }, data: rule });
+      }
       return ctx.db.dayPlanItem.update({ where: { id: itemId }, data });
     }),
+
+  /** Makes a block repeat, changes how it repeats, or stops it (rule: null). Earlier days stay as they are. */
+  setRepeat: protectedProcedure
+    .input(z.object({ itemId: z.string(), rule: z.string().max(40).nullable() }))
+    .mutation(async ({ ctx, input }) => {
+      const userId = ctx.session.user.id!;
+      if (input.rule !== null && !isValidRule(input.rule)) throw new TRPCError({ code: "BAD_REQUEST", message: "Unknown repeat" });
+      const item = await ctx.db.dayPlanItem.findFirst({ where: { id: input.itemId, dayPlan: { userId } }, include: { dayPlan: true } });
+      if (!item) throw new TRPCError({ code: "NOT_FOUND", message: "Item not found" });
+      const day = utcDateToKey(item.dayPlan.date);
+      if (item.repeatId) {
+        if (input.rule) await ctx.db.planRepeat.update({ where: { id: item.repeatId }, data: { rule: input.rule, startDate: item.dayPlan.date, endDate: null } });
+        else await ctx.db.planRepeat.update({ where: { id: item.repeatId }, data: { endDate: item.dayPlan.date } });
+        await clearFuture(ctx.db, userId, item.repeatId, day);
+        if (!input.rule) await ctx.db.dayPlanItem.update({ where: { id: item.id }, data: { repeatId: null } });
+        return { ok: true };
+      }
+      if (!input.rule) return { ok: true };
+      if ((await ctx.db.planRepeat.count({ where: { userId, endDate: null } })) >= MAX_REPEATS) throw new TRPCError({ code: "BAD_REQUEST", message: `You can keep up to ${MAX_REPEATS} repeating blocks` });
+      await ctx.db.$transaction(async (tx) => {
+        const r = await tx.planRepeat.create({
+          data: { userId, title: item.title, startTime: item.startTime, endTime: item.endTime, priority: item.priority, color: item.color, rule: input.rule!, startDate: item.dayPlan.date },
+        });
+        await tx.dayPlanItem.update({ where: { id: item.id }, data: { repeatId: r.id } });
+        await tx.dayPlan.update({ where: { id: item.dayPlanId }, data: { repeatsApplied: { push: r.id } } });
+      });
+      return { ok: true };
+    }),
+
+  /** Moves several blocks at once: drag, "+15 min" and "Fix my day". */
+  rearrange: protectedProcedure
+    .input(
+      z.object({
+        date: dateKeySchema,
+        moves: z.array(z.object({ id: z.string(), startTime: hhmm, endTime: hhmm }).refine((m) => m.endTime > m.startTime, "End must be after start")).max(100),
+        tomorrow: z.array(z.string()).max(100).default([]),
+      })
+    )
+    .mutation(async ({ ctx, input }) => {
+      const userId = ctx.session.user.id!;
+      const mine = { dayPlan: { userId, date: dateKeyToUtcDate(input.date) } };
+      const next = input.tomorrow.length ? await ensurePlan(ctx.db, userId, addDaysToKey(input.date, 1)) : null;
+      await ctx.db.$transaction([
+        ...input.moves.map((m) => ctx.db.dayPlanItem.updateMany({ where: { id: m.id, ...mine }, data: { startTime: m.startTime, endTime: m.endTime } })),
+        // A repeating block carried to tomorrow becomes an ordinary one there
+        ...(next ? [ctx.db.dayPlanItem.updateMany({ where: { id: { in: input.tomorrow }, ...mine }, data: { dayPlanId: next.id, repeatId: null } })] : []),
+      ]);
+      return { ok: true };
+    }),
+
+  /** Gives a habit another time on one day only (null puts it back). */
+  setHabitTime: protectedProcedure
+    .input(z.object({ date: dateKeySchema, habitId: z.string(), time: hhmm.nullable() }))
+    .mutation(async ({ ctx, input }) => {
+      const userId = ctx.session.user.id!;
+      if (!(await ctx.db.habit.count({ where: { id: input.habitId, userId } }))) throw new TRPCError({ code: "NOT_FOUND", message: "Habit not found" });
+      const plan = await ensurePlan(ctx.db, userId, input.date);
+      const { [input.habitId]: _, ...rest } = (plan.habitTimes ?? {}) as Record<string, string>;
+      return ctx.db.dayPlan.update({ where: { id: plan.id }, data: { habitTimes: input.time ? { ...rest, [input.habitId]: input.time } : rest } });
+    }),
+
+  /** The morning plan was finished. */
+  markPlanned: protectedProcedure.input(z.object({ date: dateKeySchema })).mutation(async ({ ctx, input }) => {
+    const plan = await ensurePlan(ctx.db, ctx.session.user.id!, input.date);
+    return ctx.db.dayPlan.update({ where: { id: plan.id }, data: { plannedAt: plan.plannedAt ?? new Date() } });
+  }),
+
+  listRepeats: protectedProcedure.query(({ ctx }) => ctx.db.planRepeat.findMany({ where: { userId: ctx.session.user.id! }, select: { id: true, rule: true } })),
+  rhythm: protectedProcedure.input(z.object({ dateKey: dateKeySchema })).query(({ ctx, input }) => getRhythm(ctx.db, ctx.session.user.id!, input.dateKey)),
+  reality: protectedProcedure.input(z.object({ dateKey: dateKeySchema })).query(({ ctx, input }) => getReality(ctx.db, ctx.session.user.id!, input.dateKey)),
 
   // Delete an item
   deleteItem: protectedProcedure

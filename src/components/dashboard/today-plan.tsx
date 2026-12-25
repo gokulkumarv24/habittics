@@ -1,41 +1,26 @@
 "use client";
 
-import { trpc } from "@/lib/trpc";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { Check, Clock, CalendarDays, ArrowRight } from "lucide-react";
-import { format, getDay } from "date-fns";
+import { Check, Clock, Droplet, CalendarDays, ArrowRight } from "lucide-react";
 import Link from "next/link";
-import type { HabitFrequency } from "@prisma/client";
+import { useRouter } from "next/navigation";
+import { localDateKey } from "@/lib/dates";
+import { useDayPlan } from "@/hooks/use-day-plan";
+import { statusOf, useHabitActions } from "@/hooks/use-habit-actions";
+import { NowCard, useNowMinutes } from "@/components/planner/now-card";
 
 const PRIORITY_LABELS = ["Normal", "High", "Urgent"];
 const PRIORITY_COLORS = ["text-muted-foreground", "text-yellow-500", "text-red-500"];
 
 export function TodayPlan() {
-  const todayStr = format(new Date(), "yyyy-MM-dd");
-  const { data: plan } = trpc.dayPlan.getByDate.useQuery({ date: todayStr });
-  const { data: habits } = trpc.habit.getAll.useQuery();
-  const utils = trpc.useUtils();
-
-  const toggleItem = trpc.dayPlan.toggleItem.useMutation({
-    onSuccess: () => utils.dayPlan.getByDate.invalidate({ date: todayStr }),
-  });
-
-  // Scheduled habits for today — respects frequency
-  const scheduledHabits = (() => {
-    if (!habits) return [];
-    const day = getDay(new Date());
-    return habits.filter((h) => {
-      if (!h.scheduledTime || h.isArchived) return false;
-      const freq = h.frequency as HabitFrequency;
-      if (freq === "DAILY") return true;
-      if (freq === "WEEKDAYS") return day >= 1 && day <= 5;
-      if (freq === "WEEKENDS") return day === 0 || day === 6;
-      if (freq === "CUSTOM") return (h.customDays as number[]).includes(day);
-      return true;
-    });
-  })();
-  const items = plan?.items ?? [];
+  const today = localDateKey();
+  const now = useNowMinutes();
+  const router = useRouter();
+  const { plan, items: all, habitBlocks, toggle, move } = useDayPlan(today, today);
+  const { setStatus } = useHabitActions();
+  const items = [...all].sort((a, b) => (a.startTime ?? "99").localeCompare(b.startTime ?? "99"));
+  const scheduledHabits = habitBlocks.filter((b) => b.startTime).sort((a, b) => a.startTime!.localeCompare(b.startTime!));
   const completedCount = items.filter((i) => i.completed).length;
   const totalCount = items.length;
 
@@ -62,22 +47,24 @@ export function TodayPlan() {
           </div>
         )}
 
+        <NowCard items={items} now={now} onDone={toggle} onMove={(m) => void move(m)} onFix={() => router.push("/planner?fix=1")} />
+
         {/* Scheduled Habits */}
         {scheduledHabits.length > 0 && (
           <div className="space-y-1.5">
             <p className="text-xs font-medium text-muted-foreground uppercase tracking-wider">Habits</p>
-            {scheduledHabits
-              .sort((a, b) => (a.scheduledTime || "").localeCompare(b.scheduledTime || ""))
-              .map((habit) => (
-                <div
-                  key={habit.id}
-                  className="flex items-center gap-2 px-2 py-1.5 rounded-md bg-muted/30 border"
-                >
-                  <div className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: habit.color }} />
-                  <span className="text-xs text-muted-foreground font-mono">{habit.scheduledTime}</span>
-                  <span className="text-sm">{habit.title}</span>
+            {scheduledHabits.map(({ habit, startTime }) => {
+              const done = statusOf(habit) === "done";
+              return (
+                <div key={habit.id} className={`flex items-center gap-2 px-2 py-1.5 rounded-md bg-muted/30 border ${done ? "opacity-60" : ""}`}>
+                  <button type="button" onClick={() => void setStatus(habit, statusOf(habit) === "none" ? "done" : "none")} aria-label={done ? `Undo watering ${habit.title}` : `Water ${habit.title}`} className={`w-4 h-4 rounded-full border-2 flex items-center justify-center shrink-0 ${done ? "bg-primary border-primary text-white" : "border-sky-500 text-sky-500"}`}>
+                    {done ? <Check className="w-2.5 h-2.5" /> : <Droplet className="w-2 h-2" fill="currentColor" />}
+                  </button>
+                  <span className="text-xs text-muted-foreground font-mono">{startTime}</span>
+                  <span className={`text-sm truncate ${done ? "line-through" : ""}`}>{habit.title}</span>
                 </div>
-              ))}
+              );
+            })}
           </div>
         )}
 
@@ -93,7 +80,7 @@ export function TodayPlan() {
                 }`}
               >
                 <button
-                  onClick={() => toggleItem.mutate({ itemId: item.id })}
+                  onClick={() => toggle(item.id)}
                   className={`w-4 h-4 rounded border-2 flex items-center justify-center shrink-0 transition-colors ${
                     item.completed
                       ? "bg-primary border-primary"

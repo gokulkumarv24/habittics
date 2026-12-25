@@ -1,88 +1,58 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { Suspense, useEffect, useMemo, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
 import { format } from "date-fns";
-import { AnimatePresence, motion } from "framer-motion";
 import {
-  CalendarDays, ChevronLeft, ChevronRight, Check, Clock, Trash2, Sparkles, ListPlus, Plus, Wand2, CornerDownRight,
-  LayoutTemplate, Save, Sprout, CheckSquare, GripVertical, Sun,
+  CalendarDays, ChevronLeft, ChevronRight, Check, Clock, Droplet, Sparkles, ListPlus, Plus, Wand2, CornerDownRight,
+  LayoutTemplate, Repeat, Save, CheckSquare, GripVertical, Sun, Sunrise,
 } from "lucide-react";
 import { toast } from "sonner";
 import { trpc } from "@/lib/trpc";
 import { cn } from "@/lib/utils";
 import { addDaysToKey, dateKeyToUtcDate, localDateKey, weekStartKeyOf } from "@/lib/dates";
-import { isScheduledOnKey, type Frequency } from "@/lib/streak";
 import { autoPlace, freeSlots, parsePlanLine, toHHmm, toMinutes } from "@/lib/plan-parse";
+import { DAY_END, DAY_START, endOf, sameTitle, startOf } from "@/lib/plan-day";
 import { dueKeyOf } from "@/lib/task-ui";
 import { haptic } from "@/lib/haptics";
 import { useDeferredDelete } from "@/hooks/use-deferred-delete";
+import { useDayPlan, type HabitBlock, type PlanItem } from "@/hooks/use-day-plan";
+import { statusOf, useHabitActions } from "@/hooks/use-habit-actions";
+import { useFocusStore } from "@/components/focus/focus-store";
+import { FixDaySheet } from "@/components/planner/fix-day-sheet";
+import { HabitSheet } from "@/components/planner/habit-sheet";
+import { RealityCard, RhythmCard } from "@/components/planner/insights";
+import { COLORS, ItemEditor } from "@/components/planner/item-editor";
+import { MorningPlan } from "@/components/planner/morning-plan";
+import { NowCard, useNowMinutes } from "@/components/planner/now-card";
+import { Timeline } from "@/components/planner/timeline";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
-import { Sheet } from "@/components/ui/sheet";
-
-const START_H = 6;
-const END_H = 23;
-const HOUR_PX = 60;
-const COLORS = ["#10b981", "#3b82f6", "#8b5cf6", "#f59e0b", "#ef4444", "#ec4899", "#14b8a6", "#64748b"];
-const PRIORITY = ["Normal", "High", "Urgent"];
-const DAY_START = "07:00";
-const DAY_END = "22:00";
-
-type PlanItem = {
-  id: string;
-  title: string;
-  startTime: string | null;
-  endTime: string | null;
-  completed: boolean;
-  priority: number;
-  color: string;
-  taskId: string | null;
-};
-
-const nowHHmm = () => {
-  const d = new Date();
-  return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
-};
-
-/** Assigns side-by-side lanes to overlapping timed items. */
-function layoutLanes(items: PlanItem[]) {
-  const timed = items.filter((i) => i.startTime).sort((a, b) => toMinutes(a.startTime!) - toMinutes(b.startTime!));
-  const out: { item: PlanItem; lane: number; lanes: number }[] = [];
-  let group: typeof out = [];
-  let groupEnd = -1;
-  const flush = () => {
-    const lanes = Math.max(1, ...group.map((g) => g.lane + 1));
-    group.forEach((g) => out.push({ ...g, lanes }));
-    group = [];
-  };
-  for (const item of timed) {
-    const s = toMinutes(item.startTime!);
-    const e = item.endTime ? toMinutes(item.endTime) : s + 30;
-    if (s >= groupEnd) {
-      flush();
-      groupEnd = e;
-    } else groupEnd = Math.max(groupEnd, e);
-    const used = new Set(group.filter((g) => toMinutes(g.item.endTime ?? toHHmm(toMinutes(g.item.startTime!) + 30)) > s).map((g) => g.lane));
-    let lane = 0;
-    while (used.has(lane)) lane++;
-    group.push({ item, lane, lanes: 1 });
-  }
-  flush();
-  return out;
-}
 
 export default function PlannerPage() {
+  return (
+    <Suspense>
+      <Planner />
+    </Suspense>
+  );
+}
+
+function Planner() {
+  const router = useRouter();
+  const params = useSearchParams();
   const today = localDateKey();
   const [day, setDay] = useState(today);
   const utils = trpc.useUtils();
   const { data: settings } = trpc.user.getSettings.useQuery();
   const weekStart = weekStartKeyOf(day, settings?.weekStartDay ?? 1);
-  const { data: plan } = trpc.dayPlan.getByDate.useQuery({ date: day });
+  const { plan, items: allItems, habits, habitBlocks, habitBusy, toggle, move, setHabitTime } = useDayPlan(day, today);
   const { data: week } = trpc.dayPlan.getUpcoming.useQuery({ days: 7, dateKey: weekStart });
   const { data: yesterday } = trpc.dayPlan.getByDate.useQuery({ date: addDaysToKey(day, -1) });
-  const { data: habits } = trpc.habit.getAll.useQuery({ dateKey: today });
   const { data: tasks } = trpc.task.list.useQuery();
   const { data: templates } = trpc.dayPlan.listTemplates.useQuery();
+  const { data: repeats } = trpc.dayPlan.listRepeats.useQuery();
+  const { data: reality } = trpc.dayPlan.reality.useQuery({ dateKey: today });
+  const { setStatus } = useHabitActions();
 
   const invalidate = () => {
     void utils.dayPlan.invalidate();
@@ -90,8 +60,12 @@ export default function PlannerPage() {
   };
   const addItem = trpc.dayPlan.addItem.useMutation({ onSuccess: invalidate });
   const addItems = trpc.dayPlan.addItems.useMutation({ onSuccess: invalidate });
-  const toggle = trpc.dayPlan.toggleItem.useMutation({ onSuccess: invalidate });
-  const updateItem = trpc.dayPlan.updateItem.useMutation({ onSuccess: invalidate });
+  const failed = (e: { message: string }) => toast.error("Couldn't save that", { description: e.message });
+  const updateItem = trpc.dayPlan.updateItem.useMutation({ onSuccess: invalidate, onError: failed });
+  const setRepeat = trpc.dayPlan.setRepeat.useMutation({ onSuccess: invalidate, onError: failed });
+  const markPlanned = trpc.dayPlan.markPlanned.useMutation({ onSuccess: invalidate });
+  const setTop = trpc.task.setTop.useMutation({ onSuccess: invalidate, onError: failed });
+  const updateHabit = trpc.habit.update.useMutation({ onSuccess: () => void utils.habit.invalidate(), onError: failed });
   const deleteItem = trpc.dayPlan.deleteItem.useMutation({ onSuccess: invalidate });
   const updateNote = trpc.dayPlan.updateNote.useMutation({ onSuccess: invalidate });
   const carryOver = trpc.dayPlan.carryOver.useMutation({ onSuccess: invalidate });
@@ -99,7 +73,7 @@ export default function PlannerPage() {
   const deleteTemplate = trpc.dayPlan.deleteTemplate.useMutation({ onSuccess: () => void utils.dayPlan.listTemplates.invalidate() });
   const deferred = useDeferredDelete((itemId) => deleteItem.mutateAsync({ itemId }).then(() => {}));
 
-  const items: PlanItem[] = (plan?.items ?? []).filter((i) => !deferred.isHidden(i.id)) as PlanItem[];
+  const items = allItems.filter((i) => !deferred.isHidden(i.id));
   const timed = items.filter((i) => i.startTime);
   const anytime = items.filter((i) => !i.startTime);
   const scheduledTaskIds = new Set(items.map((i) => i.taskId).filter(Boolean));
@@ -108,39 +82,16 @@ export default function PlannerPage() {
   const [text, setText] = useState("");
   const [multi, setMulti] = useState(false);
   const [editing, setEditing] = useState<PlanItem | null>(null);
-  const [slotInput, setSlotInput] = useState<{ hour: number; value: string } | null>(null);
+  const [openHabit, setOpenHabit] = useState<HabitBlock | null>(null);
+  const [fixing, setFixing] = useState(params.get("fix") === "1");
+  const [morning, setMorning] = useState(false);
   const [note, setNote] = useState("");
   const [templateName, setTemplateName] = useState("");
   const [dragTask, setDragTask] = useState<string | null>(null);
-  const [now, setNow] = useState(nowHHmm());
-  const timelineRef = useRef<HTMLDivElement>(null);
-  // Wider screens reserve a column for habit placeholders; phones keep a slim strip.
-  const [wide, setWide] = useState(true);
-  useEffect(() => {
-    const mq = window.matchMedia("(min-width: 640px)");
-    const on = () => setWide(mq.matches);
-    on();
-    mq.addEventListener("change", on);
-    return () => mq.removeEventListener("change", on);
-  }, []);
+  const now = useNowMinutes();
 
   useEffect(() => setNote(plan?.note ?? ""), [plan?.note, day]);
-  useEffect(() => {
-    const id = setInterval(() => setNow(nowHHmm()), 60_000);
-    return () => clearInterval(id);
-  }, []);
-  // Scroll the timeline to "now" (or 8am) when the day changes
-  useEffect(() => {
-    const target = isToday ? Math.max(START_H, Number(now.slice(0, 2)) - 1) : 8;
-    timelineRef.current?.scrollTo({ top: (target - START_H) * HOUR_PX, behavior: "smooth" });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [day]);
-
   const preview = useMemo(() => (text.trim() && !multi ? parsePlanLine(text) : null), [text, multi]);
-
-  const scheduledHabits = (habits ?? []).filter(
-    (h) => h.scheduledTime && h.kind !== "QUIT" && (day === today ? h.dueToday : isScheduledOnKey(h.frequency as Frequency, h.customDays, day))
-  );
 
   // Work waiting to be scheduled: open tasks due by this day (or undated), not yet on the plan
   const toSchedule = useMemo(
@@ -160,9 +111,14 @@ export default function PlannerPage() {
     [tasks, day, plan?.items]
   );
 
-  const taskMinutes = (t: { points: number | null }) => (t.points ? Math.min(120, Math.max(30, t.points * 30)) : 45);
-  const notBefore = isToday ? toHHmm(Math.ceil((toMinutes(now) + 5) / 15) * 15) : undefined;
-  const slots = freeSlots(timed, DAY_START, DAY_END, notBefore);
+  // What similar blocks really took beats a guess from points
+  const learned = reality?.items ?? [];
+  const taskMinutes = (t: { title: string; points: number | null }) =>
+    learned.find((l) => l.suggest && sameTitle(l.title) === sameTitle(t.title))?.suggest ?? (t.points ? Math.min(120, Math.max(30, t.points * 30)) : 45);
+  const notBefore = isToday ? toHHmm(Math.min(23 * 60 + 45, Math.ceil((now + 5) / 15) * 15)) : undefined;
+  // Habits keep their time: nothing is planned on top of them
+  const taken = [...timed.map((i) => ({ startTime: i.startTime, endTime: toHHmm(endOf(i)) })), ...habitBusy];
+  const slots = freeSlots(taken, DAY_START, DAY_END, notBefore);
 
   /** Best slot for `minutes`; if no gap fits, right after the last block (never refuses). */
   const placeIn = (minutes: number, free: [number, number][], blocks: { startTime: string | null; endTime: string | null }[]) => {
@@ -176,7 +132,7 @@ export default function PlannerPage() {
     return { startTime: toHHmm(start), endTime: toHHmm(start + minutes), fallback: true };
   };
   const freeMinutes = slots.reduce((a, [s, e]) => a + (e - s), 0);
-  const plannedMinutes = timed.reduce((a, i) => a + (i.endTime ? toMinutes(i.endTime) - toMinutes(i.startTime!) : 30), 0);
+  const plannedMinutes = timed.reduce((a, i) => a + endOf(i) - startOf(i), 0);
   const doneCount = items.filter((i) => i.completed).length;
 
   const add = async (raw: string, hourFallback?: number) => {
@@ -188,7 +144,7 @@ export default function PlannerPage() {
       start = toHHmm(hourFallback * 60);
       end = toHHmm(hourFallback * 60 + (p.minutes ?? 60));
     } else if (!start && p.minutes) {
-      const placed = placeIn(p.minutes, slots, timed);
+      const placed = placeIn(p.minutes, slots, taken);
       start = placed.startTime;
       end = placed.endTime;
     }
@@ -199,7 +155,7 @@ export default function PlannerPage() {
   const addMany = async () => {
     const lines = text.split("\n").map((l) => l.replace(/^[-*•\d.)\s]+/, "").trim()).filter(Boolean).slice(0, 50);
     if (!lines.length) return;
-    let blocks: { startTime: string | null; endTime: string | null }[] = [...timed, ...lines.map(parsePlanLine).filter((p) => p.startTime)];
+    let blocks: { startTime: string | null; endTime: string | null }[] = [...taken, ...lines.map(parsePlanLine).filter((p) => p.startTime)];
     let free = freeSlots(blocks, DAY_START, DAY_END, notBefore);
     const payload = lines.map((line, i) => {
       const p = parsePlanLine(line);
@@ -226,7 +182,7 @@ export default function PlannerPage() {
       start = toHHmm(hour * 60);
       end = toHHmm(hour * 60 + taskMinutes(t));
     } else {
-      const placed = placeIn(taskMinutes(t), slots, timed);
+      const placed = placeIn(taskMinutes(t), slots, taken);
       start = placed.startTime;
       end = placed.endTime;
     }
@@ -237,7 +193,7 @@ export default function PlannerPage() {
 
   const autoPlanDay = async () => {
     const picks = toSchedule.slice(0, 6).map((t) => ({ t, minutes: taskMinutes(t) }));
-    let blocks: { startTime: string | null; endTime: string | null }[] = [...timed];
+    let blocks: { startTime: string | null; endTime: string | null }[] = [...taken];
     const placed = picks
       .map((pk) => {
         const pos = placeIn(pk.minutes, freeSlots(blocks, DAY_START, DAY_END, notBefore), blocks);
@@ -264,9 +220,41 @@ export default function PlannerPage() {
 
   const weekDays = Array.from({ length: 7 }, (_, i) => addDaysToKey(weekStart, i));
   const countFor = (k: string) => week?.find((p) => dueKeyOf(p.date) === k)?.items.length ?? 0;
-  const yUnfinished = yesterday?.items.filter((i) => !i.completed).length ?? 0;
-  const lanes = layoutLanes(timed);
-  const nowTop = (toMinutes(now) - START_H * 60) * (HOUR_PX / 60);
+  const yUnfinished = yesterday?.items.filter((i) => !i.completed && !i.repeatId).length ?? 0;
+  const untimedHabits = habitBlocks.filter((b) => !b.startTime);
+  const starred = new Set((tasks ?? []).filter((t) => dueKeyOf(t.topDate) === day).map((t) => t.id));
+
+  const carry = async () => {
+    const r = await carryOver.mutateAsync({ fromDate: addDaysToKey(day, -1), toDate: day });
+    toast.success(`Carried over ${r.moved} item${r.moved === 1 ? "" : "s"}`);
+  };
+  /** Moves blocks and offers a way back. */
+  const moveWithUndo = async (moves: { id: string; startTime: string; endTime: string }[], tomorrow: string[], text: string) => {
+    const before = moves.map((m) => items.find((i) => i.id === m.id)!).map((i) => ({ id: i.id, startTime: i.startTime!, endTime: toHHmm(endOf(i)) }));
+    if (!(await move(moves, tomorrow))) return;
+    toast.success(text, tomorrow.length ? undefined : { action: { label: "Undo", onClick: () => void move(before) } });
+  };
+  const moveItem = async (item: PlanItem, startTime: string, endTime: string) => {
+    if (!(await move([{ id: item.id, startTime, endTime }])) || !item.repeatId) return;
+    toast(`Moved to ${startTime} for this day`, { action: { label: "Later days too", onClick: () => updateItem.mutate({ itemId: item.id, startTime, endTime, future: true }) } });
+  };
+  const water = (b: HabitBlock) => void setStatus(b.habit, statusOf(b.habit) === "none" ? "done" : "none");
+  const moveHabit = async (b: HabitBlock, time: string | null, everyDay: boolean) => {
+    if (everyDay && time) {
+      await updateHabit.mutateAsync({ id: b.habit.id, scheduledTime: time }).catch(() => null);
+      if (b.movedToday) await setHabitTime(b.habit.id, null);
+    } else await setHabitTime(b.habit.id, time);
+  };
+  const startFocus = (item: PlanItem) => {
+    const s = useFocusStore.getState();
+    if (s.status !== "running" && s.status !== "paused") {
+      const length = item.startTime ? endOf(item) - startOf(item) : 25;
+      s.start({ minutes: Math.min(180, Math.max(5, length)), planItemId: item.id, taskId: item.taskId, label: item.title.slice(0, 100) });
+    } else toast("A focus timer is already running");
+    router.push("/focus");
+  };
+  // Free spots for habits without a time, each one different
+  const habitIdeas = autoPlace(untimedHabits.map((b) => ({ minutes: b.habit.kind === "TIMER" ? Math.min(180, Math.max(15, b.habit.targetPerDay)) : 30, id: b.habit.id })), slots);
 
   return (
     <div className="max-w-6xl mx-auto space-y-5">
@@ -313,6 +301,16 @@ export default function PlannerPage() {
           );
         })}
       </div>
+
+      {isToday && plan && !plan.plannedAt && now < 18 * 60 && (
+        <button type="button" onClick={() => setMorning(true)} className="w-full rounded-2xl border border-dashed border-primary/50 bg-primary/5 hover:bg-primary/10 p-4 flex items-center gap-3 text-left">
+          <Sunrise className="w-6 h-6 text-amber-500 shrink-0" />
+          <span className="flex-1"><span className="block font-semibold">Plan today in 2 minutes</span><span className="block text-xs text-muted-foreground">Top 3, habits, and a check that it all fits.</span></span>
+          <ChevronRight className="w-4 h-4 text-muted-foreground" />
+        </button>
+      )}
+
+      {isToday && <NowCard items={items} now={now} onDone={toggle} onMove={(m) => void moveWithUndo(m, [], m.length > 1 ? `Added 15 min, moved ${m.length - 1} after it` : "Added 15 min")} onFix={() => setFixing(true)} />}
 
       {/* Quick add */}
       <Card>
@@ -385,144 +383,53 @@ export default function PlannerPage() {
             </span>
             {items.length > 0 && <div className="w-24 h-1.5 rounded-full bg-muted overflow-hidden"><div className="h-full bg-primary transition-all" style={{ width: `${(doneCount / items.length) * 100}%` }} /></div>}
           </div>
-          <div ref={timelineRef} className="relative max-h-[640px] overflow-y-auto">
-            <div className="relative" style={{ height: (END_H - START_H) * HOUR_PX }}>
-              {/* hour rows */}
-              {Array.from({ length: END_H - START_H }, (_, i) => START_H + i).map((h) => (
-                <div
-                  key={h}
-                  className={cn("absolute inset-x-0 border-t border-border/50 group", dragTask && "hover:bg-primary/5")}
-                  style={{ top: (h - START_H) * HOUR_PX, height: HOUR_PX }}
-                  onDragOver={(e) => e.preventDefault()}
-                  onDrop={(e) => {
-                    e.preventDefault();
-                    const t = toSchedule.find((x) => x.id === dragTask);
-                    setDragTask(null);
-                    if (t) void scheduleTask(t, h);
-                  }}
-                  onClick={() => setSlotInput({ hour: h, value: "" })}
-                >
-                  <span className="absolute left-2 -top-2 text-[10px] text-muted-foreground bg-card px-1 select-none">
-                    {format(new Date(2000, 0, 1, h), "h a")}
-                  </span>
-                  <span className="absolute right-3 top-1/2 -translate-y-1/2 text-[10px] text-muted-foreground opacity-0 group-hover:opacity-100 pointer-events-none">+ add at {format(new Date(2000, 0, 1, h), "h a")}</span>
-                </div>
-              ))}
-
-              {/* inline add at a clicked hour */}
-              {slotInput && (
-                <div className="absolute left-14 right-3 z-20" style={{ top: (slotInput.hour - START_H) * HOUR_PX + 6 }} onClick={(e) => e.stopPropagation()}>
-                  <input
-                    autoFocus
-                    value={slotInput.value}
-                    onChange={(e) => setSlotInput({ ...slotInput, value: e.target.value })}
-                    onKeyDown={async (e) => {
-                      if (e.key === "Enter" && slotInput.value.trim()) {
-                        await add(slotInput.value, slotInput.hour);
-                        setSlotInput(null);
-                      }
-                      if (e.key === "Escape") setSlotInput(null);
-                    }}
-                    onBlur={() => setTimeout(() => setSlotInput(null), 150)}
-                    placeholder={`What at ${format(new Date(2000, 0, 1, slotInput.hour), "h a")}? (add “30m” for a shorter block)`}
-                    className="w-full h-10 px-3 rounded-xl border-2 border-primary bg-card shadow-float text-sm outline-none"
-                  />
-                </div>
-              )}
-
-              {/* habit ghosts */}
-              {scheduledHabits.map((h) => {
-                const s = toMinutes(h.scheduledTime!);
-                if (s < START_H * 60) return null;
-                return (
-                  <div
-                    key={h.id}
-                    title={h.title}
-                    className="absolute right-2 sm:right-3 w-[13%] sm:w-[30%] rounded-lg border border-dashed border-emerald-400/60 bg-emerald-500/5 px-1.5 sm:px-2 py-1 text-[11px] text-emerald-700 dark:text-emerald-400 pointer-events-none flex items-center justify-center sm:justify-start gap-1"
-                    style={{ top: (s - START_H * 60) * (HOUR_PX / 60) + 2, height: HOUR_PX / 2 - 4 }}
-                  >
-                    <Sprout className="w-3 h-3 shrink-0" /> <span className="truncate hidden sm:inline">{h.title}</span>
-                  </div>
-                );
-              })}
-
-              {/* items */}
-              <AnimatePresence>
-                {lanes.map(({ item, lane, lanes: n }) => {
-                  const s = toMinutes(item.startTime!);
-                  const e = item.endTime ? toMinutes(item.endTime) : s + 30;
-                  const top = (Math.max(s, START_H * 60) - START_H * 60) * (HOUR_PX / 60);
-                  const height = Math.max(26, (e - Math.max(s, START_H * 60)) * (HOUR_PX / 60) - 3);
-                  const widthPct = (scheduledHabits.length ? (wide ? 66 : 84) : 100) / n;
-                  return (
-                    <motion.div
-                      key={item.id}
-                      layout
-                      initial={{ opacity: 0, scale: 0.97 }}
-                      animate={{ opacity: 1, scale: 1 }}
-                      exit={{ opacity: 0, scale: 0.95 }}
-                      className={cn("absolute z-10 rounded-xl border-l-4 shadow-sm overflow-hidden cursor-pointer group/item", item.completed ? "opacity-55" : "hover:shadow-card")}
-                      style={{
-                        top: top + 1,
-                        height,
-                        left: `calc(3.5rem + (100% - 4.25rem) * ${(lane * widthPct) / 100})`,
-                        width: `calc((100% - 4.25rem) * ${widthPct / 100} - 4px)`,
-                        borderLeftColor: item.color,
-                        backgroundColor: `${item.color}1a`,
-                      }}
-                      onClick={(ev) => {
-                        ev.stopPropagation();
-                        setEditing(item);
-                      }}
-                    >
-                      <div className="flex items-start gap-2 px-2 py-1 h-full">
-                        <button
-                          type="button"
-                          onClick={(ev) => {
-                            ev.stopPropagation();
-                            toggle.mutate({ itemId: item.id });
-                            haptic(item.completed ? "tap" : "success");
-                          }}
-                          className={cn("mt-0.5 w-4 h-4 rounded-full border-2 flex items-center justify-center shrink-0", item.completed ? "bg-primary border-primary text-primary-foreground" : "border-muted-foreground/50 bg-card")}
-                          aria-label={item.completed ? `Reopen ${item.title}` : `Complete ${item.title}`}
-                        >
-                          {item.completed && <Check className="w-2.5 h-2.5" strokeWidth={3} />}
-                        </button>
-                        <div className="min-w-0 flex-1">
-                          <p className={cn("text-xs font-semibold leading-tight truncate", item.completed && "line-through")}>
-                            {item.taskId && <CheckSquare className="inline w-3 h-3 mr-1 -mt-0.5 text-indigo-500" />}
-                            {item.title}
-                          </p>
-                          {height > 34 && <p className="text-[10px] text-muted-foreground">{item.startTime}–{item.endTime ?? ""}{item.priority ? ` · ${PRIORITY[item.priority]}` : ""}</p>}
-                        </div>
-                      </div>
-                    </motion.div>
-                  );
-                })}
-              </AnimatePresence>
-
-              {/* now line */}
-              {isToday && nowTop > 0 && nowTop < (END_H - START_H) * HOUR_PX && (
-                <div className="absolute left-12 right-0 z-20 pointer-events-none flex items-center" style={{ top: nowTop }}>
-                  <span className="w-2.5 h-2.5 rounded-full bg-rose-500 -ml-1 shadow" />
-                  <span className="flex-1 h-0.5 bg-rose-500/80" />
-                </div>
-              )}
-            </div>
-          </div>
+          <Timeline
+            day={day}
+            isToday={isToday}
+            now={now}
+            items={items}
+            habitBlocks={habitBlocks}
+            dropping={!!dragTask}
+            onDropTask={(hour) => {
+              const t = toSchedule.find((x) => x.id === dragTask);
+              setDragTask(null);
+              if (t) void scheduleTask(t, hour);
+            }}
+            onAdd={add}
+            onOpen={setEditing}
+            onToggle={(i) => toggle(i.id)}
+            onMoveItem={moveItem}
+            onOpenHabit={setOpenHabit}
+            onWater={water}
+            onMoveHabit={(b, time) => void moveHabit(b, time, false)}
+          />
           {/* Anytime */}
           <div className="border-t p-3">
             <p className="text-xs font-semibold text-muted-foreground mb-1.5 flex items-center gap-1"><Sun className="w-3.5 h-3.5" /> Anytime today</p>
-            {anytime.length === 0 ? (
+            {anytime.length + untimedHabits.length === 0 ? (
               <p className="text-[11px] text-muted-foreground">Items without a time land here.</p>
             ) : (
               <div className="space-y-1">
+                {untimedHabits.map((b) => {
+                  const status = isToday ? statusOf(b.habit) : "none";
+                  return (
+                    <div key={b.habit.id} className="flex items-center gap-2 px-2 py-1.5 rounded-lg hover:bg-muted/60 cursor-pointer" onClick={() => setOpenHabit(b)}>
+                      {isToday && (
+                        <button type="button" onClick={(e) => (e.stopPropagation(), water(b))} aria-label={status === "done" ? `Undo watering ${b.habit.title}` : `Water ${b.habit.title}`} className={cn("w-4 h-4 rounded-full border-2 flex items-center justify-center", status === "done" ? "bg-primary border-primary text-primary-foreground" : "border-sky-500 text-sky-500")}>
+                          {status === "done" ? <Check className="w-2.5 h-2.5" strokeWidth={3} /> : <Droplet className="w-2 h-2" fill="currentColor" />}
+                        </button>
+                      )}
+                      <span className={cn("text-sm flex-1", status === "done" && "line-through text-muted-foreground")}>{b.habit.title}</span>
+                      <span className="text-[10px] text-muted-foreground">habit</span>
+                    </div>
+                  );
+                })}
                 {anytime.map((i) => (
                   <div key={i.id} className="flex items-center gap-2 px-2 py-1.5 rounded-lg hover:bg-muted/60 cursor-pointer" onClick={() => setEditing(i)}>
-                    <button type="button" onClick={(e) => { e.stopPropagation(); toggle.mutate({ itemId: i.id }); }} className={cn("w-4 h-4 rounded-full border-2 flex items-center justify-center", i.completed ? "bg-primary border-primary text-primary-foreground" : "border-muted-foreground/50")} aria-label={`Toggle ${i.title}`}>
+                    <button type="button" onClick={(e) => { e.stopPropagation(); toggle(i.id); }} className={cn("w-4 h-4 rounded-full border-2 flex items-center justify-center", i.completed ? "bg-primary border-primary text-primary-foreground" : "border-muted-foreground/50")} aria-label={`Toggle ${i.title}`}>
                       {i.completed && <Check className="w-2.5 h-2.5" strokeWidth={3} />}
                     </button>
-                    <span className={cn("text-sm flex-1", i.completed && "line-through text-muted-foreground")}>{i.title}</span>
+                    <span className={cn("text-sm flex-1", i.completed && "line-through text-muted-foreground")}>{i.repeatId && <Repeat className="inline w-3 h-3 mr-1 text-muted-foreground" />}{i.title}</span>
                     <span className="w-2 h-2 rounded-full" style={{ backgroundColor: i.color }} />
                   </div>
                 ))}
@@ -593,14 +500,14 @@ export default function PlannerPage() {
               variant="outline"
               className="w-full rounded-xl justify-start"
               disabled={carryOver.isPending}
-              onClick={async () => {
-                const r = await carryOver.mutateAsync({ fromDate: addDaysToKey(day, -1), toDate: day });
-                toast.success(`Carried over ${r.moved} item${r.moved === 1 ? "" : "s"}`);
-              }}
+              onClick={carry}
             >
               <CornerDownRight className="w-4 h-4 mr-2" /> Carry over {yUnfinished} unfinished from {format(dateKeyToUtcDate(addDaysToKey(day, -1)), "EEE")}
             </Button>
           )}
+
+          <RhythmCard today={today} />
+          {reality && <RealityCard ratio={reality.ratio} items={reality.items} />}
 
           <Card>
             <CardContent className="p-4 space-y-2.5">
@@ -643,79 +550,67 @@ export default function PlannerPage() {
 
       <ItemEditor
         item={editing}
+        day={day}
+        rule={repeats?.find((r) => r.id === editing?.repeatId)?.rule ?? null}
+        learned={learned}
         onClose={() => setEditing(null)}
         onSave={(patch) => editing && updateItem.mutate({ itemId: editing.id, ...patch }, { onSuccess: () => setEditing(null) })}
+        onSaveRepeat={async (patch, rule) => {
+          if (!editing) return;
+          // The repeat copies the block, so the block is saved first
+          if (!(await updateItem.mutateAsync({ itemId: editing.id, ...patch }).catch(() => null))) return;
+          if (await setRepeat.mutateAsync({ itemId: editing.id, rule }).catch(() => null)) toast.success(rule ? "This block now repeats" : "Stopped repeating");
+          setEditing(null);
+        }}
+        onFocus={isToday ? startFocus : null}
         onDelete={() => {
           if (!editing) return;
           deferred.remove(editing.id, editing.title);
           setEditing(null);
         }}
       />
+      <HabitSheet
+        block={openHabit && (habitBlocks.find((b) => b.habit.id === openHabit.habit.id) ?? openHabit)}
+        isToday={isToday}
+        onClose={() => setOpenHabit(null)}
+        onSet={(s) => {
+          if (openHabit) void setStatus(openHabit.habit, s);
+          setOpenHabit(null);
+        }}
+        onTime={(time, everyDay) => {
+          if (openHabit) void moveHabit(openHabit, time, everyDay);
+          setOpenHabit(null);
+        }}
+      />
+      <FixDaySheet
+        open={fixing && isToday && !!plan}
+        onClose={() => setFixing(false)}
+        items={items}
+        now={now}
+        busy={habitBusy}
+        top={new Set(items.filter((i) => i.taskId && starred.has(i.taskId)).map((i) => i.id))}
+        onApply={(moves, tomorrow) => void moveWithUndo(moves, tomorrow, "Your day is back on track")}
+      />
+      <MorningPlan
+        open={morning}
+        onClose={() => setMorning(false)}
+        carry={{ count: yUnfinished, from: format(dateKeyToUtcDate(addDaysToKey(day, -1)), "EEEE"), run: carry }}
+        tasks={[...(tasks ?? []).filter((t) => starred.has(t.id) && t.status !== "DONE"), ...toSchedule.filter((t) => !starred.has(t.id))].slice(0, 8).map((t) => ({ id: t.id, title: t.title, top: starred.has(t.id), note: t.dueDate && dueKeyOf(t.dueDate)! < day ? "overdue" : undefined }))}
+        onStar={(id, on) => setTop.mutate({ id, dateKey: day, on })}
+        habits={untimedHabits.filter((b) => statusOf(b.habit) === "none").map((b) => ({ id: b.habit.id, title: b.habit.title, suggestion: habitIdeas.find((x) => x.id === b.habit.id)?.startTime ?? null }))}
+        onPlaceHabit={setHabitTime}
+        intention={note}
+        onIntention={(text) => (setNote(text), updateNote.mutate({ date: day, note: text }))}
+        plannedMinutes={plannedMinutes + habitBusy.reduce((a, b) => a + toMinutes(b.endTime) - toMinutes(b.startTime), 0)}
+        freeMinutes={freeMinutes}
+        canAutoPlan={toSchedule.length > 0}
+        onAutoPlan={autoPlanDay}
+        onFinish={() => {
+          markPlanned.mutate({ date: day });
+          haptic("success");
+          toast.success("Your day is ready");
+        }}
+      />
     </div>
-  );
-}
-
-function ItemEditor({
-  item,
-  onClose,
-  onSave,
-  onDelete,
-}: {
-  item: PlanItem | null;
-  onClose: () => void;
-  onSave: (p: { title: string; startTime: string | null; endTime: string | null; priority: number; color: string }) => void;
-  onDelete: () => void;
-}) {
-  const [f, setF] = useState({ title: "", startTime: "", endTime: "", priority: 0, color: COLORS[0] });
-  const [forId, setForId] = useState<string | null>(null);
-  if (item && item.id !== forId) {
-    setForId(item.id);
-    setF({ title: item.title, startTime: item.startTime ?? "", endTime: item.endTime ?? "", priority: item.priority, color: item.color });
-  }
-  const shift = (mins: number) => {
-    if (!f.startTime) return;
-    const s = Math.max(0, Math.min(23 * 60, toMinutes(f.startTime) + mins));
-    const len = f.endTime ? toMinutes(f.endTime) - toMinutes(f.startTime) : 60;
-    setF({ ...f, startTime: toHHmm(s), endTime: toHHmm(Math.min(23 * 60 + 59, s + len)) });
-  };
-  return (
-    <Sheet open={!!item} onOpenChange={(o) => !o && (setForId(null), onClose())} title="Plan block">
-      <div className="space-y-3">
-        <input value={f.title} onChange={(e) => setF({ ...f, title: e.target.value })} maxLength={200} className="w-full h-11 px-3 rounded-xl border bg-background font-medium" />
-        <div className="grid grid-cols-2 gap-2">
-          <label className="text-xs text-muted-foreground space-y-1">Start<input type="time" value={f.startTime} onChange={(e) => setF({ ...f, startTime: e.target.value })} className="w-full h-10 px-3 rounded-xl border bg-background text-sm text-foreground" /></label>
-          <label className="text-xs text-muted-foreground space-y-1">End<input type="time" value={f.endTime} onChange={(e) => setF({ ...f, endTime: e.target.value })} className="w-full h-10 px-3 rounded-xl border bg-background text-sm text-foreground" /></label>
-        </div>
-        {f.startTime && (
-          <div className="flex gap-1.5">
-            {[-60, -15, 15, 60].map((m) => (
-              <button key={m} type="button" onClick={() => shift(m)} className="flex-1 text-xs py-1.5 rounded-lg border hover:bg-muted">{m > 0 ? "+" : "−"}{Math.abs(m) >= 60 ? `${Math.abs(m) / 60}h` : `${Math.abs(m)}m`}</button>
-            ))}
-            <button type="button" onClick={() => setF({ ...f, startTime: "", endTime: "" })} className="flex-1 text-xs py-1.5 rounded-lg border hover:bg-muted">Anytime</button>
-          </div>
-        )}
-        <div className="flex gap-1.5">
-          {PRIORITY.map((p, i) => (
-            <button key={p} type="button" onClick={() => setF({ ...f, priority: i })} className={cn("flex-1 text-xs py-2 rounded-lg border", f.priority === i ? "border-primary bg-primary/5" : "hover:bg-muted")}>{p}</button>
-          ))}
-        </div>
-        <div className="flex gap-2">
-          {COLORS.map((c) => (
-            <button key={c} type="button" onClick={() => setF({ ...f, color: c })} aria-label={`Colour ${c}`} className={cn("w-7 h-7 rounded-full", f.color === c && "ring-2 ring-offset-2 ring-primary")} style={{ backgroundColor: c }} />
-          ))}
-        </div>
-        <div className="flex gap-2 pt-1">
-          <Button
-            className="flex-1 rounded-xl"
-            disabled={!f.title.trim() || (!!f.startTime && !!f.endTime && f.endTime <= f.startTime)}
-            onClick={() => onSave({ title: f.title.trim(), startTime: f.startTime || null, endTime: f.startTime ? f.endTime || null : null, priority: f.priority, color: f.color })}
-          >
-            Save
-          </Button>
-          <Button variant="outline" className="rounded-xl hover:bg-destructive/10 hover:text-destructive" onClick={onDelete} aria-label="Delete"><Trash2 className="w-4 h-4" /></Button>
-        </div>
-        {!!f.startTime && !!f.endTime && f.endTime <= f.startTime && <p className="text-xs text-destructive">End must be after start.</p>}
-      </div>
-    </Sheet>
   );
 }

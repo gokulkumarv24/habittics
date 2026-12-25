@@ -1,6 +1,17 @@
 import { describe, expect, it } from "vitest";
 import { autoPlace, freeSlots, parsePlanLine } from "./plan-parse";
 
+describe("ranges that share am/pm", () => {
+  it.each([
+    ["Write 1:45-2:30pm", "13:45", "14:30"],
+    ["Brunch 9:30-1pm", "09:30", "13:00"],
+    ["Late 11:30-12:30pm", "11:30", "12:30"],
+    ["Run 6:15-7am", "06:15", "07:00"],
+    ["Sync 13:30-2:30pm", "13:30", "14:30"],
+    ["Code 09:00-10:30", "09:00", "10:30"],
+  ])("%s", (text, start, end) => expect(parsePlanLine(text)).toMatchObject({ startTime: start, endTime: end }));
+});
+
 describe("parsePlanLine", () => {
   const p = (s: string) => parsePlanLine(s);
   it("ranges with shared suffix", () => {

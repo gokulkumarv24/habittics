@@ -1,4 +1,4 @@
-# HabitFlow v3–v9 — Setup: database, push reminders, deployment
+# HabitFlow v3–v10 — Setup: database, push reminders, deployment
 
 Everything here is free for ~100 users.
 
@@ -18,8 +18,9 @@ open your project → **SQL Editor** → paste and **Run** each file once, in or
 4. [`prisma/manual/2026-12-12-v7-upgrade.sql`](../prisma/manual/2026-12-12-v7-upgrade.sql)
 5. [`prisma/manual/2026-12-16-v8-upgrade.sql`](../prisma/manual/2026-12-16-v8-upgrade.sql)
 6. [`prisma/manual/2026-12-25-v9-upgrade.sql`](../prisma/manual/2026-12-25-v9-upgrade.sql)
+7. [`prisma/manual/2026-12-25-v10-planner-upgrade.sql`](../prisma/manual/2026-12-25-v10-planner-upgrade.sql)
 
-(As of 2026-12-25 all six have been applied to production.)
+(As of 2026-12-25 all seven have been applied to production.)
 
 **Or from a network that reaches Postgres on port 5432:**
 

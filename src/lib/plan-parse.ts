@@ -47,9 +47,9 @@ export function parsePlanLine(input: string): ParsedPlanLine {
     const hasClockSignal = s1 || s2 || m1 || m2;
     if (hasClockSignal) {
       let sfx1 = s1;
-      // "3-4pm": share the trailing suffix when it keeps the range forward
-      if (!s1 && s2 && !m1) {
-        const pmFirst = clock(Number(h1), 0, s2);
+      // "3-4pm", "1:45-2:30pm": share the trailing suffix when it keeps the range forward
+      if (!s1 && s2 && Number(h1) >= 1 && Number(h1) <= 12) {
+        const pmFirst = clock(Number(h1), Number(m1 ?? 0), s2);
         const second = clock(Number(h2), Number(m2 ?? 0), s2);
         sfx1 = pmFirst !== null && second !== null && pmFirst <= second ? s2 : s2.startsWith("p") ? "am" : "pm";
       }

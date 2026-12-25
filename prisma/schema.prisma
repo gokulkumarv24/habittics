@@ -81,6 +81,7 @@ model User {
   ideas         Idea[]
   characters    Character[]
   planTemplates PlanTemplate[]
+  planRepeats   PlanRepeat[]
   islandQuests  IslandQuest[]
   reviews       WeeklyReview[]
   focusSessions FocusSession[]
@@ -317,6 +318,9 @@ model DayPlan {
   userId    String
   date      DateTime      @db.Date
   note      String?       // General day note/intention
+  plannedAt DateTime?     // the morning plan was finished
+  habitTimes Json?        // { habitId: "07:30" } moved for this day only
+  repeatsApplied String[] @default([]) // repeating blocks already added (a deleted one stays deleted)
   createdAt DateTime      @default(now())
   updatedAt DateTime      @updatedAt
 
@@ -340,11 +344,13 @@ model DayPlanItem {
   priority    Int       @default(0) // 0=normal, 1=high, 2=urgent
   color       String    @default("#10b981")
   taskId      String?   // scheduled from a task — completing the block completes the task
+  repeatId    String?   // added by a repeating block
   order       Int       @default(0)
   createdAt   DateTime  @default(now())
 
   dayPlan DayPlan @relation(fields: [dayPlanId], references: [id], onDelete: Cascade)
 
+  @@unique([dayPlanId, repeatId])
   @@index([dayPlanId, order])
   @@map("day_plan_items")
 }
@@ -524,6 +530,26 @@ model Character {
 }
 
 // ============== PLANNER TEMPLATES ==============
+
+/// A block that comes back by itself ("Gym, Mon/Wed/Fri at 7").
+model PlanRepeat {
+  id        String    @id @default(cuid())
+  userId    String
+  title     String
+  startTime String?
+  endTime   String?
+  priority  Int       @default(0)
+  color     String    @default("#10b981")
+  rule      String    // see src/lib/recurrence.ts
+  startDate DateTime  @db.Date
+  endDate   DateTime? @db.Date
+  createdAt DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("plan_repeats")
+}
 
 model PlanTemplate {
   id        String   @id @default(cuid())
