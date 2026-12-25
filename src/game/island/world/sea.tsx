@@ -1,9 +1,10 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
+import { useEffect, useLayoutEffect, useMemo } from "react";
 import * as THREE from "three";
 import { islandHeight } from "@/lib/island";
 import type { Mood } from "@/lib/island-mood";
+import { useShader } from "../engine/shader";
 import { uTime } from "../engine/surface";
 import { detailTexture } from "../engine/textures";
 import { NO_MIRROR, uMirror, uMirrorMatrix, uMirrorOn } from "../systems/mirror";
@@ -125,16 +126,14 @@ function shoreTexture(radius: number, size: number) {
 
 /** Sea with refraction, caustics, light absorbed by depth, foam and sun glitter; all on the GPU. */
 export function Sea({ radius, mood, sun }: { radius: number; mood: Mood; sun: [number, number, number] }) {
-  const material = useRef<THREE.ShaderMaterial>(null);
   const size = radius * 3.2;
   const shore = useMemo(() => shoreTexture(radius, size), [radius, size]);
   useEffect(() => () => shore.dispose(), [shore]);
-  const uniforms = useMemo(() => {
+  const { material, uniforms: u } = useShader(() => {
     const color = () => ({ value: new THREE.Color() });
-    return { uTime, uMirror, uMirrorOn, uMirrorMatrix, uSize: { value: 1 }, uSunPower: { value: 1 }, uDay: { value: 1 }, uShore: { value: null as THREE.Texture | null }, uDetail: { value: detailTexture() }, uDeep: color(), uShallow: color(), uHorizon: color(), uTop: color(), uSun: color(), uLight: color(), uSunDir: { value: new THREE.Vector3(0, 1, 0) } };
-  }, []);
+    return { uniforms: { uTime, uMirror, uMirrorOn, uMirrorMatrix, uSize: { value: 1 }, uSunPower: { value: 1 }, uDay: { value: 1 }, uShore: { value: null as THREE.Texture | null }, uDetail: { value: detailTexture() }, uDeep: color(), uShallow: color(), uHorizon: color(), uTop: color(), uSun: color(), uLight: color(), uSunDir: { value: new THREE.Vector3(0, 1, 0) } }, vertexShader: vertex, fragmentShader: fragment, transparent: true };
+  });
   useLayoutEffect(() => {
-    const u = material.current!.uniforms;
     u.uShore.value = shore;
     u.uSize.value = size;
     u.uSunPower.value = mood.sunPower;
@@ -147,11 +146,10 @@ export function Sea({ radius, mood, sun }: { radius: number; mood: Mood; sun: [n
     u.uSun.value.set(mood.sun);
     // What a white surface would look like under this sky
     u.uLight.value.set(mood.sun).multiplyScalar(mood.sunPower * 0.24).add(new THREE.Color(mood.fill).multiplyScalar(mood.fillPower * 0.22));
-  }, [shore, size, mood, sun]);
+  }, [u, shore, size, mood, sun]);
   return (
-    <mesh rotation-x={-Math.PI / 2} position-y={0.02} layers={NO_MIRROR}>
+    <mesh rotation-x={-Math.PI / 2} position-y={0.02} layers={NO_MIRROR} material={material}>
       <ringGeometry args={[0.01, 150, 56, 40]} />
-      <shaderMaterial ref={material} uniforms={uniforms} vertexShader={vertex} fragmentShader={fragment} transparent />
     </mesh>
   );
 }

@@ -3,6 +3,7 @@
 import { useEffect, useMemo } from "react";
 import * as THREE from "three";
 import type { Mood } from "@/lib/island-mood";
+import { useShader } from "../engine/shader";
 import { MAX_LAMPS, uLampPower, uLamps, uTime } from "../engine/surface";
 import { detailTexture } from "../engine/textures";
 import { NO_MIRROR } from "../systems/mirror";
@@ -112,11 +113,9 @@ export function LampHalos({ px }: { px: number }) {
     g.setAttribute("lamp", new THREE.BufferAttribute(Float32Array.from({ length: MAX_LAMPS }, (_, i) => i), 1));
     return g;
   }, []);
-  const uniforms = useMemo(() => ({ uTime, uLamps, uLampPower, uPx: { value: 1 }, uDetail: { value: detailTexture() } }), []);
+  const { material, uniforms } = useShader(() => ({ uniforms: { uTime, uLamps, uLampPower, uPx: { value: 1 }, uDetail: { value: detailTexture() } }, vertexShader: haloVertex, fragmentShader: haloFragment, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
   uniforms.uPx.value = px;
   return (
-    <points geometry={geometry} frustumCulled={false}>
-      <shaderMaterial uniforms={uniforms} vertexShader={haloVertex} fragmentShader={haloFragment} transparent depthWrite={false} blending={THREE.AdditiveBlending} />
-    </points>
+    <points geometry={geometry} material={material} frustumCulled={false} />
   );
 }

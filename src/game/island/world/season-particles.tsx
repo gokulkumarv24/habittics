@@ -3,6 +3,7 @@
 import { useMemo } from "react";
 import * as THREE from "three";
 import { SEASON_LOOK, type Season } from "@/lib/season";
+import { useShader } from "../engine/shader";
 import { uTime } from "../engine/surface";
 
 interface Fall {
@@ -81,13 +82,14 @@ function Falling({ fall, colors, amount, px, dim }: { fall: Fall; colors: string
     g.setAttribute("seed", new THREE.BufferAttribute(seed, 1));
     return g;
   }, [n, colors]);
-  const uniforms = useMemo(() => ({ uTime, uSpeed: { value: fall.speed }, uDrift: { value: fall.drift }, uShape: { value: fall.shape }, uPx: { value: 1 }, uDim: { value: 1 } }), [fall]);
+  const { material, uniforms } = useShader(
+    () => ({ uniforms: { uTime, uSpeed: { value: fall.speed }, uDrift: { value: fall.drift }, uShape: { value: fall.shape }, uPx: { value: 1 }, uDim: { value: 1 } }, vertexShader: vertex, fragmentShader: fragment, transparent: true, depthWrite: false }),
+    [fall]
+  );
   uniforms.uPx.value = px * fall.size;
   uniforms.uDim.value = dim;
   return (
-    <points geometry={geometry} frustumCulled={false}>
-      <shaderMaterial uniforms={uniforms} vertexShader={vertex} fragmentShader={fragment} transparent depthWrite={false} />
-    </points>
+    <points geometry={geometry} material={material} frustumCulled={false} />
   );
 }
 

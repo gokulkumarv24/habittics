@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo } from "react";
 import * as THREE from "three";
+import { useShader } from "../engine/shader";
 import { uTime } from "../engine/surface";
 import { NO_MIRROR } from "../systems/mirror";
 import { detailTexture } from "../engine/textures";
@@ -75,14 +76,12 @@ export function Vapour({ vents, light, px, detail }: { vents: Vent[]; light: THR
     return g;
   }, [vents, detail]);
   useEffect(() => () => geometry.dispose(), [geometry]);
-  const uniforms = useMemo(() => ({ uTime, uPx: { value: 1 }, uLit: { value: new THREE.Color() }, uDetail: { value: detailTexture() } }), []);
+  const { material, uniforms } = useShader(() => ({ uniforms: { uTime, uPx: { value: 1 }, uLit: { value: new THREE.Color() }, uDetail: { value: detailTexture() } }, vertexShader: vertex, fragmentShader: fragment, transparent: true, depthWrite: false }));
   uniforms.uPx.value = px;
   uniforms.uLit.value.copy(light);
   if (!vents.length) return null;
   return (
-    <points geometry={geometry} frustumCulled={false}>
-      <shaderMaterial uniforms={uniforms} vertexShader={vertex} fragmentShader={fragment} transparent depthWrite={false} />
-    </points>
+    <points geometry={geometry} material={material} frustumCulled={false} />
   );
 }
 
