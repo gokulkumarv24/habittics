@@ -2,15 +2,25 @@
 
 import dynamic from "next/dynamic";
 import Link from "next/link";
-import { useEffect, useState } from "react";
-import { Skeleton } from "@/components/ui/skeleton";
-
-const Loading = () => <Skeleton className="w-full rounded-3xl h-[calc(100dvh-13rem)] lg:h-[calc(100dvh-8rem)] min-h-[440px]" />;
+import { useSearchParams } from "next/navigation";
+import { Suspense, useEffect, useState } from "react";
+import { IslandLoading as Loading } from "@/game/island/ui/loading";
 
 // three.js is large and needs the browser: load it only when this page opens.
 const IslandGame = dynamic(() => import("@/game/island/island-game"), { ssr: false, loading: Loading });
 
+const PartnerIsland = dynamic(() => import("@/game/island/partner-island"), { ssr: false, loading: Loading });
+
 export default function IslandPage() {
+  return (
+    <Suspense fallback={<Loading />}>
+      <Island />
+    </Suspense>
+  );
+}
+
+function Island() {
+  const partner = useSearchParams().get("partner");
   const [supported, setSupported] = useState<boolean | null>(null);
   useEffect(() => {
     try {
@@ -29,5 +39,5 @@ export default function IslandPage() {
       </div>
     );
   }
-  return <IslandGame />;
+  return partner ? <PartnerIsland key={partner} id={partner} /> : <IslandGame />;
 }

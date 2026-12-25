@@ -12,7 +12,11 @@ import { haptic } from "@/lib/haptics";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { elapsedMinutes, formatClock, remainingNow, useFocusStore } from "@/components/focus/focus-store";
+import Link from "next/link";
+import dynamic from "next/dynamic";
 import { AmbientSounds } from "@/components/focus/ambient-sounds";
+
+const FocusTree = dynamic(() => import("@/components/focus/focus-tree"), { ssr: false });
 
 const FOCUS_PRESETS = [15, 25, 45, 60];
 const BREAK_PRESETS = [5, 10, 15];
@@ -188,6 +192,19 @@ function FocusInner() {
                 )}
               </div>
             </div>
+
+            {timer.mode === "focus" && (active || timer.status === "finished") && (
+              <div className="w-full mt-2 text-center">
+                <div className="h-40"><FocusTree growth={Math.round(progress * 200) / 200} /></div>
+                <p className="text-xs text-muted-foreground">
+                  {timer.status === "finished" ? (
+                    <Link href="/island" className="text-primary font-medium hover:underline">Your tree is grown. See your island</Link>
+                  ) : (
+                    "Your tree grows while you focus. Every 25 minutes plants a pine on your island."
+                  )}
+                </p>
+              </div>
+            )}
 
             {/* Controls */}
             <div className="flex items-center gap-3 mt-6">

@@ -1,5 +1,25 @@
 import { describe, expect, it } from "vitest";
-import { habitPositions, islandHeight, islandRadiusFor, noise2, ringPositions, skyFor, unlockedDecorations, weekConsistency } from "./island";
+import { seasonOf } from "./season";
+import { grovePositions, habitPositions, islandHeight, islandRadiusFor, noise2, pinesFor, ringPositions, skyFor, unlockedDecorations, weekConsistency } from "./island";
+
+describe("focus grove and seasons", () => {
+  it("one pine per 25 focused minutes, capped", () => {
+    expect([pinesFor(24), pinesFor(25), pinesFor(130), pinesFor(99999)]).toEqual([0, 1, 5, 60]);
+  });
+  it("pines keep clear of habits and each other, and existing ones never move", () => {
+    const avoid = habitPositions(10, 12).map(([x, z]) => ({ x, z, r: 0.5 }));
+    const pines = grovePositions(40, 12, avoid);
+    expect(pines.length).toBe(40);
+    for (const [x, z] of pines) {
+      for (const o of avoid) expect(Math.hypot(x - o.x, z - o.z)).toBeGreaterThan(1.2);
+      expect(islandHeight(x, z, 12)).toBeGreaterThan(0);
+    }
+    expect(grovePositions(41, 12, avoid).slice(0, 40)).toEqual(pines);
+  });
+  it("maps months to seasons", () => {
+    expect(["2026-01-10", "2026-04-10", "2026-07-10", "2026-10-10", "2026-12-25"].map(seasonOf)).toEqual(["winter", "spring", "summer", "autumn", "winter"]);
+  });
+});
 
 describe("island world rules", () => {
   it("noise is deterministic and bounded", () => {

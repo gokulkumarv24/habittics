@@ -11,7 +11,9 @@ import {
 } from "@/lib/dates";
 import { isPushConfigured, sendPushToUser } from "@/server/services/push";
 import { makeScheduler } from "@/server/services/schedule";
-import { getHabitViews } from "@/server/services/habit-view";
+import { getHabitViews, userTodayKey } from "@/server/services/habit-view";
+import { getGardenStats } from "@/server/services/garden";
+import { getStage } from "@/lib/garden";
 import { streakShort } from "@/lib/streak";
 import { updateStreak } from "@/server/services/habit-log";
 
@@ -94,6 +96,40 @@ export const partnerRouter = createTRPCRouter({
         })
     );
     return { pending, active };
+  }),
+
+  /**
+   * A partner's island, read-only. Plants carry no titles, and quit habits,
+   * goals and characters are left out: only what partners already share.
+   */
+  island: protectedProcedure.input(z.object({ id: z.string() })).query(async ({ ctx, input }) => {
+    const userId = ctx.session.user.id!;
+    const p = await ctx.db.partnership.findFirst({
+      where: { id: input.id, acceptedAt: { not: null }, OR: [{ inviterId: userId }, { inviteeId: userId }] },
+    });
+    if (!p) throw new TRPCError({ code: "NOT_FOUND", message: "Partner not found" });
+    const iAmInviter = p.inviterId === userId;
+    const otherId = iAmInviter ? p.inviteeId! : p.inviterId;
+    const lastNudge = iAmInviter ? p.lastNudgeByInviter : p.lastNudgeByInvitee;
+    const [snapshot, garden, habits] = await Promise.all([
+      partnerSnapshot(ctx.db, otherId),
+      getGardenStats(ctx.db, otherId),
+      userTodayKey(ctx.db, otherId).then((k) => getHabitViews(ctx.db, otherId, k, { isArchived: false, kind: { not: "QUIT" } })),
+    ]);
+    return {
+      name: snapshot.user?.name?.split(" ")[0] ?? "Your partner",
+      level: garden.level,
+      weekRate: snapshot.weekRate,
+      todayDone: snapshot.todayDone,
+      todayTotal: snapshot.todayTotal,
+      canNudge: !lastNudge || Date.now() - lastNudge.getTime() > NUDGE_COOLDOWN_MS,
+      plants: habits.map((h) => ({
+        species: h.plantSpecies,
+        stage: getStage(h.streakDays),
+        due: h.dueToday,
+        status: h.logs[0]?.completed ? ("done" as const) : h.logs[0]?.skipped ? ("skipped" as const) : ("none" as const),
+      })),
+    };
   }),
 
   createInvite: protectedProcedure.mutation(async ({ ctx }) => {

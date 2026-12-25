@@ -2,31 +2,29 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { ArrowUpRight, Coffee, Droplet, Footprints, HelpCircle, Lock, Maximize2, Minimize2, Orbit, ShieldCheck, Sparkles, Undo2, X } from "lucide-react";
+import { ArrowUpRight, Coffee, Droplet, HelpCircle, Lock, ShieldCheck, Sparkles, TreePine, Undo2, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { DECORATIONS } from "@/lib/island";
 import { getSpecies } from "@/lib/garden";
 import { streakShort } from "@/lib/streak";
 import { getGrowthLabel } from "@/components/garden/plant";
 import { statusOf, type HabitListItem, type LogStatus } from "@/hooks/use-habit-actions";
+import type { StageControls } from "../island-stage";
 import { useGame } from "../store";
+import { ControlBar, glass, iconBtn } from "./controls";
 import { Joystick } from "./joystick";
 
-const glass = "bg-background/85 backdrop-blur-md border shadow-float";
-const iconBtn = `w-10 h-10 rounded-xl flex items-center justify-center ${glass}`;
-
-export interface HudProps {
+export interface HudProps extends StageControls {
   level: number;
   watered: number;
   total: number;
   thirsty: number;
   habitCount: number;
+  onVacation: boolean;
+  pines: number;
+  growing: boolean;
   weather: string;
   habit: HabitListItem | null;
-  dueToday: boolean;
-  touch: boolean;
-  fullscreen: boolean;
-  onFullscreen: (() => void) | null;
   onWaterAll: () => void;
   onSet: (h: HabitListItem, s: LogStatus) => void;
 }
@@ -35,7 +33,6 @@ export interface HudProps {
 export function Hud(p: HudProps) {
   const [help, setHelp] = useState(false);
   const mode = useGame((s) => s.mode);
-  const setMode = useGame((s) => s.setMode);
   const select = useGame((s) => s.select);
   const exploring = mode === "explore";
   const left = p.total - p.watered;
@@ -47,31 +44,17 @@ export function Hud(p: HudProps) {
           <h1 className="text-sm font-bold flex items-center gap-1.5">
             Habit Island <span className="text-[10px] font-medium px-1.5 py-0.5 rounded-full bg-primary/15 text-primary">Lv {p.level}</span>
           </h1>
-          <p className="text-xs text-muted-foreground mt-0.5">{p.watered}/{p.total} watered · {p.weather}</p>
+          <p className="text-xs text-muted-foreground mt-0.5">{p.onVacation ? "On vacation" : `${p.watered}/${p.total} watered`} · {p.weather}</p>
+          {(p.pines > 0 || p.growing) && <p className="text-xs text-muted-foreground flex items-center gap-1"><TreePine className="w-3 h-3" /> {p.pines} {p.pines === 1 ? "pine" : "pines"} from focus{p.growing && ", one growing"}</p>}
           {p.thirsty > 0 && (
             <button type="button" onClick={p.onWaterAll} className="mt-2 text-xs font-semibold px-2.5 py-1.5 rounded-lg bg-sky-600 text-white flex items-center gap-1 hover:bg-sky-700">
               <Droplet className="w-3.5 h-3.5" fill="currentColor" /> Water all {p.thirsty}
             </button>
           )}
         </div>
-        <div className="pointer-events-auto flex gap-1.5">
-          <button
-            type="button"
-            onClick={() => {
-              select(null);
-              setMode(exploring ? "overview" : "explore");
-            }}
-            className={cn("h-10 px-3 rounded-xl flex items-center gap-1.5 text-xs font-semibold", exploring ? "bg-primary text-primary-foreground shadow-float" : glass)}
-          >
-            {exploring ? <Orbit className="w-4 h-4" /> : <Footprints className="w-4 h-4" />} {exploring ? "Overview" : "Walk"}
-          </button>
+        <ControlBar {...p}>
           <button type="button" onClick={() => setHelp((h) => !h)} className={iconBtn} aria-label="How the island works" aria-expanded={help}><HelpCircle className="w-4 h-4" /></button>
-          {p.onFullscreen && (
-            <button type="button" onClick={p.onFullscreen} className={iconBtn} aria-label={p.fullscreen ? "Exit fullscreen" : "Fullscreen"}>
-              {p.fullscreen ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}
-            </button>
-          )}
-        </div>
+        </ControlBar>
       </div>
 
       {help && (
@@ -84,6 +67,7 @@ export function Hud(p: HudProps) {
           <p><b>A blue drop</b> means the habit is due today. Watering the plant logs the habit.</p>
           <p><b>Crystals are habits you&apos;re quitting.</b> They grow with every clean day.</p>
           <p><b>Monuments</b> on the shore are goals you completed.</p>
+          <p><b>Pines</b> grow from focus: one for every 25 minutes, and they stay for good. {p.growing ? "Yours is growing right now." : <Link href="/focus" className="text-primary underline">Start a focus session</Link>}</p>
           <p><b>Weather</b> shows this week&apos;s consistency. Day and night follow your clock.</p>
           <p><b>Walk mode:</b> {p.touch ? "use the joystick, then tap Water." : "WASD or arrow keys to move, E to water, drag to look around."}</p>
           <div className="pt-2 border-t">
@@ -101,7 +85,7 @@ export function Hud(p: HudProps) {
 
       <div className={cn("mt-auto flex justify-center gap-3", exploring && p.touch ? "items-end justify-between" : "items-center")}>
         {p.habit ? (
-          <HabitPanel habit={p.habit} due={p.dueToday} exploring={exploring} touch={p.touch} onSet={p.onSet} onClose={exploring ? undefined : () => select(null)} />
+          <HabitPanel habit={p.habit} exploring={exploring} touch={p.touch} onSet={p.onSet} onClose={exploring ? undefined : () => select(null)} />
         ) : (
           <p className={cn("text-xs font-medium px-3 py-1.5 rounded-full text-center", glass)}>
             {p.habitCount === 0 ? "Plant your first habit to start your island" : exploring ? "Walk up to a plant to tend it" : left > 0 ? "Tap a plant with a blue drop to water it" : "Everything is watered. Enjoy your island."}
@@ -113,7 +97,7 @@ export function Hud(p: HudProps) {
   );
 }
 
-function HabitPanel({ habit, due, exploring, touch, onSet, onClose }: { habit: HabitListItem; due: boolean; exploring: boolean; touch: boolean; onSet: HudProps["onSet"]; onClose?: () => void }) {
+function HabitPanel({ habit, exploring, touch, onSet, onClose }: { habit: HabitListItem; exploring: boolean; touch: boolean; onSet: HudProps["onSet"]; onClose?: () => void }) {
   const status = statusOf(habit);
   const streak = habit.streakDays;
   const quit = habit.kind === "QUIT";
@@ -127,7 +111,7 @@ function HabitPanel({ habit, due, exploring, touch, onSet, onClose }: { habit: H
           <p className="font-semibold truncate">{habit.title}</p>
           <p className="text-xs text-muted-foreground">
             {quit ? `${streak} days clean` : `${streakShort(habit)} streak · ${getGrowthLabel(streak)} · ${getSpecies(habit.plantSpecies).name}`}
-            {!quit && !due && " · not due today"}
+            {!quit && !habit.dueToday && " · not due today"}
           </p>
           {habit.cue && !compact && <p className="text-xs text-primary mt-0.5 truncate">{habit.cue}</p>}
         </div>

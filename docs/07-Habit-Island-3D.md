@@ -15,9 +15,20 @@ economy: watering a plant calls the same `habit.setLog` action as the dashboard.
 | Weather | This week's consistency (`weekConsistency`) |
 | Island size, landmarks | Garden level (lanterns 2, dock 4, windmill 6, lighthouse 9, rainbow 12) |
 | Day, dusk, night | The device clock |
+| Pines | One per 25 focused minutes, permanent (up to 60 shown) |
+| Growing tree | The focus timer running now, on `/focus` and on the island |
+| Season | Calendar month (northern hemisphere), or the player's own choice |
+| Sound | Generated sea, wind, birds and crickets; off until switched on |
 
 Design rules: completing something can only help, nothing is lost for being
 away, and there is nothing to grind inside the game.
+
+## Visiting a partner
+
+`/island?partner=<partnership id>` shows a partner's island with a cheer button.
+Only accepted partners can open it. `partner.island` returns level, the week's
+rate and unnamed plants. It never returns habit names, quit habits, goals,
+characters or focus time, and visitors cannot water anything.
 
 ## Data flow
 
@@ -34,8 +45,9 @@ away, and there is nothing to grind inside the game.
 | `engine/` | `loop` fixed 60 Hz step, `assets` shared geometry and materials, `quality` tiers |
 | `world/` | Terrain, sea shader, sky, weather, instanced plants, lighting |
 | `entities/` | Plants, crystals, creatures, landmarks |
-| `systems/` | Input, player, collisions, camera, splash pool |
+| `systems/` | Input, player, collisions, camera, splash pool, soundscape |
 | `ui/` | HUD and joystick (normal HTML over the canvas) |
+| `island-stage.tsx` | The shared 3D scene; `island-game.tsx` (yours) and `partner-island.tsx` feed it |
 | `store.ts` | Mode and selection, plus fast values that never re-render React |
 
 World rules without any 3D code live in `src/lib/island.ts` and are unit-tested.

@@ -7,6 +7,7 @@ import { islandHeight } from "@/lib/island";
 import { accumulate, FIXED_STEP } from "../engine/loop";
 import { BlobShadow, CreatureBody } from "../entities/creature";
 import { useGame } from "../store";
+import { soundscape } from "./soundscape";
 import { nearest, resolveCollisions, SpatialGrid, type Circle } from "./colliders";
 
 const SPEED = 3.6;
@@ -60,7 +61,11 @@ export function Player({ color, stage, radius, obstacles, interactables, reduced
         s.x = s.px;
         s.z = s.pz;
       }
-      s.walk += moving ? FIXED_STEP : 0;
+      if (moving) {
+        const stride = Math.floor((s.walk * 11) / Math.PI);
+        s.walk += FIXED_STEP;
+        if (Math.floor((s.walk * 11) / Math.PI) !== stride) soundscape.step(); // each landing
+      }
     }
 
     const x = THREE.MathUtils.lerp(s.px, s.x, step.alpha);

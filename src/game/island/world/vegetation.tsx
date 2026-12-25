@@ -35,7 +35,7 @@ function scatter(count: number, radius: number, avoid: [number, number][], minH:
  * Thousands of grass blades + flowers + shore rocks as InstancedMesh: one draw
  * call each. A tiny vertex-shader patch sways the grass on the GPU.
  */
-export function Vegetation({ radius, avoid, grassCount, flowerCount, reducedMotion }: { radius: number; avoid: [number, number][]; grassCount: number; flowerCount: number; reducedMotion: boolean }) {
+export function Vegetation({ radius, avoid, grassCount, flowerCount, blade, reducedMotion }: { radius: number; avoid: [number, number][]; grassCount: number; flowerCount: number; blade: string; reducedMotion: boolean }) {
   const grass = useRef<THREE.InstancedMesh>(null);
   const flowers = useRef<THREE.InstancedMesh>(null);
   const rocks = useRef<THREE.InstancedMesh>(null);
@@ -75,7 +75,7 @@ export function Vegetation({ radius, avoid, grassCount, flowerCount, reducedMoti
         o.scale.set(0.045, 0.16 * s, 0.045);
         o.updateMatrix();
         grass.current!.setMatrixAt(i, o.matrix);
-        grass.current!.setColorAt(i, c.setHSL(0.28 + b.r * 0.05, 0.5, 0.38 + b.r * 0.14));
+        grass.current!.setColorAt(i, c.set(blade).offsetHSL((b.r - 0.5) * 0.03, 0, (b.r - 0.5) * 0.14));
       });
       grass.current.instanceMatrix.needsUpdate = true;
       if (grass.current.instanceColor) grass.current.instanceColor.needsUpdate = true;
@@ -102,7 +102,7 @@ export function Vegetation({ radius, avoid, grassCount, flowerCount, reducedMoti
       });
       rocks.current.instanceMatrix.needsUpdate = true;
     }
-  }, [blades, blooms, stones]);
+  }, [blades, blooms, stones, blade]);
 
   useFrame((_, dt) => {
     if (!reducedMotion) time.value += clampDelta(dt);

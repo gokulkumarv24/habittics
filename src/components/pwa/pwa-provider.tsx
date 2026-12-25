@@ -61,8 +61,15 @@ export function PwaProvider() {
     const onVisible = () => document.visibilityState === "visible" && reg?.update().catch(() => {});
     document.addEventListener("visibilitychange", onVisible);
 
+    // The first install also fires controllerchange. Reloading then would wipe
+    // whatever a new user is typing, so only reload when one version replaces another.
+    let controlled = !!navigator.serviceWorker.controller;
     let reloading = false;
     const onControllerChange = () => {
+      if (!controlled) {
+        controlled = true;
+        return;
+      }
       if (reloading) return;
       reloading = true;
       window.location.reload();

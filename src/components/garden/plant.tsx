@@ -2,7 +2,9 @@
 
 import { useEffect, useRef, useState } from "react";
 import { cn } from "@/lib/utils";
-import type { SpeciesId } from "@/lib/garden";
+import { getStage, type SpeciesId } from "@/lib/garden";
+
+export { getStage };
 
 interface PlantProps {
   streak: number;
@@ -19,15 +21,6 @@ interface PlantProps {
   transitionName?: string;
   /** Force a growth stage (0–5) — used for greenhouse previews. */
   stageOverride?: number;
-}
-
-export function getStage(streak: number): number {
-  if (streak <= 0) return 0;
-  if (streak <= 3) return 1;
-  if (streak <= 7) return 2;
-  if (streak <= 14) return 3;
-  if (streak <= 29) return 4;
-  return 5;
 }
 
 const SPECIES_BLOOM: Record<string, string> = {

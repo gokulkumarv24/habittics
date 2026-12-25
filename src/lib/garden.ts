@@ -94,3 +94,13 @@ export function isSpeciesUnlocked(id: string, level: number): boolean {
   const s = SPECIES.find((x) => x.id === id);
   return !!s && level >= s.unlockLevel;
 }
+
+/** Growth stage 0 (seed) to 5 (in bloom) for a streak in days. */
+export function getStage(streak: number): number {
+  if (streak <= 0) return 0;
+  if (streak <= 3) return 1;
+  if (streak <= 7) return 2;
+  if (streak <= 14) return 3;
+  if (streak <= 29) return 4;
+  return 5;
+}

@@ -1,6 +1,7 @@
 "use client";
 
 import { create } from "zustand";
+import { soundscape } from "./systems/soundscape";
 
 /**
  * Game state shared between the 3D scene (systems run inside the render loop)
@@ -44,6 +45,7 @@ export const useGame = create<GameState>()((set) => ({
 
 /** Queue a water splash (rendered by the pooled particle system). */
 export function emitSplash(x: number, y: number, z: number) {
+  soundscape.splash();
   const live = useGame.getState().live;
   live.splashes.push({ x, y, z, t0: performance.now() });
   if (live.splashes.length > 12) live.splashes.shift();

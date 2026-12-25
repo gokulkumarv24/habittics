@@ -5,11 +5,12 @@ import * as THREE from "three";
 import { useFrame } from "@react-three/fiber";
 import { Sky, Stars } from "@react-three/drei";
 import { islandHeight, type SkyPhase } from "@/lib/island";
+import type { SeasonLook } from "@/lib/season";
 import { clampDelta } from "../engine/loop";
 import { geo, mat } from "../engine/assets";
 
 /** Procedural low-poly island: a displaced plane coloured by height (sand → grass → hills). */
-export function Terrain({ radius }: { radius: number }) {
+export function Terrain({ radius, look }: { radius: number; look: SeasonLook }) {
   const geometry = useMemo(() => {
     const size = radius * 2.8;
     const g = new THREE.PlaneGeometry(size, size, 110, 110);
@@ -18,9 +19,9 @@ export function Terrain({ radius }: { radius: number }) {
     const colors = new Float32Array(pos.count * 3);
     const sand = new THREE.Color("#ecd9a6");
     const wetSand = new THREE.Color("#c9b27a");
-    const grass = new THREE.Color("#6cc04a");
-    const lush = new THREE.Color("#3f9a3a");
-    const hill = new THREE.Color("#2f7d3a");
+    const grass = new THREE.Color(look.grass);
+    const lush = new THREE.Color(look.lush);
+    const hill = new THREE.Color(look.hill);
     const c = new THREE.Color();
     for (let i = 0; i < pos.count; i++) {
       const x = pos.getX(i);
@@ -41,7 +42,7 @@ export function Terrain({ radius }: { radius: number }) {
     g.setAttribute("color", new THREE.BufferAttribute(colors, 3));
     g.computeVertexNormals();
     return g;
-  }, [radius]);
+  }, [radius, look]);
 
   return (
     <mesh geometry={geometry} receiveShadow>

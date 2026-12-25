@@ -8,7 +8,8 @@ import { islandHeight } from "@/lib/island";
 import { clampDelta } from "../engine/loop";
 import { useGame } from "../store";
 
-const DISTANCE = { overview: 25, explore: 9 };
+/** Tall phone screens see less to the sides, so overview starts further out. */
+const distanceFor = (mode: "overview" | "explore", aspect: number) => (mode === "explore" ? 9 : aspect < 1 ? 37 : 25);
 
 /**
  * One orbit camera, two behaviours. Overview circles the island and glides to a
@@ -16,6 +17,7 @@ const DISTANCE = { overview: 25, explore: 9 };
  */
 export function CameraRig({ radius, focus, reducedMotion }: { radius: number; focus: [number, number, number] | null; reducedMotion: boolean }) {
   const camera = useThree((s) => s.camera);
+  const size = useThree((s) => s.size);
   const controls = useRef<React.ComponentRef<typeof OrbitControls>>(null);
   const mode = useGame((s) => s.mode);
   const zoomUntil = useRef(0);
@@ -41,7 +43,7 @@ export function CameraRig({ radius, focus, reducedMotion }: { radius: number; fo
     if (mode === "explore") camera.position.add(v.offset.copy(c.target).sub(v.before));
     if (performance.now() < zoomUntil.current) {
       v.offset.copy(camera.position).sub(c.target);
-      v.offset.setLength(THREE.MathUtils.lerp(v.offset.length(), DISTANCE[mode], 1 - Math.exp(-dt * 4)));
+      v.offset.setLength(THREE.MathUtils.lerp(v.offset.length(), distanceFor(mode, size.width / size.height), 1 - Math.exp(-dt * 4)));
       camera.position.copy(c.target).add(v.offset);
     }
   }, -1); // before OrbitControls' own update

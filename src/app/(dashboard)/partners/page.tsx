@@ -1,8 +1,9 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import { formatDistanceToNow } from "date-fns";
-import { Users, UserPlus, Copy, Share2, Megaphone, Trash2, ShieldCheck, Check } from "lucide-react";
+import { Users, UserPlus, Copy, Share2, Megaphone, Trash2, ShieldCheck, Check, Palmtree } from "lucide-react";
 import { toast } from "sonner";
 import { trpc } from "@/lib/trpc";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -68,7 +69,7 @@ export default function PartnersPage() {
         <CardContent className="p-4 flex gap-3 text-sm">
           <ShieldCheck className="w-5 h-5 text-primary shrink-0 mt-0.5" />
           <p className="text-muted-foreground">
-            Partners see only your <b>progress today</b>, <b>weekly rate</b> and <b>top streaks</b>. Never your journal, mood, notes or quit habits.
+            Partners see only your <b>progress today</b>, <b>weekly rate</b>, <b>top streaks</b>, and a view of your <b>island with unnamed plants</b>. Never your journal, mood, notes or quit habits.
           </p>
         </CardContent>
       </Card>
@@ -127,10 +128,13 @@ export default function PartnersPage() {
                         </div>
                       )}
 
+                      <Link href={`/island?partner=${p.id}`} className="mt-4 h-9 w-full rounded-xl border text-sm font-medium flex items-center justify-center gap-1.5 hover:bg-muted">
+                        <Palmtree className="w-3.5 h-3.5" /> Visit island
+                      </Link>
                       <Button
                         variant="outline"
                         size="sm"
-                        className="w-full mt-4 rounded-xl"
+                        className="w-full mt-2 rounded-xl"
                         disabled={!p.canNudge || nudge.isPending}
                         onClick={() => nudge.mutate({ id: p.id })}
                       >
