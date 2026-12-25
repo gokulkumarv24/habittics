@@ -16,6 +16,8 @@ export interface Splash {
   y: number;
   z: number;
   t0: number;
+  /** Landing dust instead of water */
+  dust?: boolean;
 }
 
 interface GameState {
@@ -25,6 +27,8 @@ interface GameState {
   /** What a creature is saying; `n` picks who says it */
   /** Measured frame rate, refreshed every few seconds */
   fps: number | null;
+  /** Resolution of the 3D picture, 0-1; null when it is drawn straight to the screen */
+  renderScale: number | null;
   speech: { text: string; n: number } | null;
   setMode: (m: CameraMode) => void;
   select: (id: string | null) => void;
@@ -45,6 +49,7 @@ export const useGame = create<GameState>()((set) => ({
   selectedId: null,
   nearbyId: null,
   fps: null,
+  renderScale: null,
   speech: null,
   setMode: (mode) => set({ mode }),
   select: (selectedId) => set({ selectedId }),
@@ -68,4 +73,9 @@ export function speak(moment: SpeechMoment) {
   useGame.setState({ speech: { text: lineFor(moment, n), n } });
   clearTimeout(quiet);
   quiet = setTimeout(() => useGame.setState({ speech: null }), 3500);
+}
+
+/** A puff of dust where something lands. */
+export function emitDust(x: number, y: number, z: number) {
+  useGame.getState().live.splashes.push({ x, y, z, t0: performance.now(), dust: true });
 }

@@ -4,8 +4,8 @@ import { useEffect, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import { useGame } from "../store";
 import { clampDelta } from "./loop";
-import { uTime } from "./wind";
-import { govern, governorStart, typicalFps, WINDOW_SEC, type Quality } from "./quality";
+import { uTime } from "./surface";
+import { govern, governorStart, MIN_SCALE, nextScale, typicalFps, WINDOW_SEC, type Quality } from "./quality";
 
 /** Measures the real frame rate, reports it, and lets "auto" quality react to it. */
 export function Governor({ tier, auto, ceiling, onTier }: { tier: Quality; auto: boolean; ceiling: Quality; onTier: (t: Quality) => void }) {
@@ -27,6 +27,15 @@ export function Governor({ tier, auto, ceiling, onTier }: { tier: Quality; auto:
     if (w.skip > 0) return void w.skip--;
     useGame.setState({ fps: Math.round(fps) });
     if (!auto) return;
+    const { renderScale } = useGame.getState();
+    if (tier !== "high" && renderScale !== null && renderScale > MIN_SCALE) {
+      const next = nextScale(renderScale, fps);
+      if (next < renderScale) {
+        useGame.setState({ renderScale: next });
+        w.skip = 1;
+        return; // see what that brings before touching the tier
+      }
+    }
     state.current = govern(state.current, fps, ceiling);
     if (state.current.tier !== tier) onTier(state.current.tier);
   });

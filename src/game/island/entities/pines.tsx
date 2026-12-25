@@ -3,7 +3,7 @@
 import { memo, useLayoutEffect, useRef } from "react";
 import * as THREE from "three";
 import { geo, mat } from "../engine/assets";
-import { foliageMaterial } from "../engine/wind";
+import { foliageMaterial } from "../engine/surface";
 import { ground } from "./landmarks";
 import { pineModel } from "./plant-models";
 

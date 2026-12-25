@@ -19,10 +19,14 @@ import { SharedBuilds, type IslandBuild } from "./entities/shared-builds";
 import { geo, mat } from "./engine/assets";
 import { Dock, ground, lanternSpots, Lanterns, Lighthouse, lighthouseSpot, Monuments, monumentSpots, Rainbow, Windmill, windmillSpot } from "./entities/landmarks";
 import { Grove, PineTree } from "./entities/pines";
+import { setLamps, ventsOf } from "./entities/lamps";
+import { uCloudShade } from "./engine/surface";
 import { useGame } from "./store";
 import { CameraRig } from "./systems/camera-rig";
 import { resolveCollisions, SpatialGrid, type Circle } from "./systems/colliders";
-import { Glow } from "./systems/glow";
+import { Film } from "./systems/film";
+import { Mirror, NO_MIRROR } from "./systems/mirror";
+import { installSoftShadows } from "./engine/soft-shadows";
 import { useKeyboardInput } from "./systems/input";
 import { Player } from "./systems/player";
 import { useSoundscape } from "./systems/soundscape";
@@ -30,8 +34,12 @@ import { SplashPool } from "./systems/splash-pool";
 import { Butterflies, Fireflies, Footprints, JumpingFish } from "./world/life";
 import { Lighting } from "./world/lighting";
 import { Sea } from "./world/sea";
+import { LampHalos, SunShafts } from "./world/shafts";
 import { SeasonParticles } from "./world/season-particles";
+import { VolumeClouds } from "./world/clouds";
 import { Clouds, SkyDome } from "./world/sky";
+import { Studio } from "./world/studio";
+import { Mist, Vapour } from "./world/vapour";
 import { Terrain } from "./world/terrain";
 import { Vegetation } from "./world/vegetation";
 
@@ -69,6 +77,7 @@ export interface StageEdit {
 /** Walks beside you while you have no other characters. */
 const PIP: CrewMember = { id: "pip", color: "#facc15", stage: 1 };
 const nothing = () => {};
+installSoftShadows();
 
 /** What the HUD gets back from the stage. */
 export interface StageControls {
@@ -229,6 +238,20 @@ export function IslandStage({ view, edit, locked = false, onInteract, children }
     const { x, z } = e.point;
     edit.onGround({ x: x / radius, z: z / radius }, (d, ignore) => canPlace(d, x, z, islandHeight(x, z, radius), fixed, placed.filter((_, i) => i !== ignore)));
   };
+  // Lamps glow from dusk to dawn, a little at golden hour
+  const glow = night ? 1 : THREE.MathUtils.clamp((2.6 - mood.sunPower) / 1.2, 0, 0.85);
+  useEffect(() => {
+    setLamps({ radius, props: placed, lanterns: has.has("lanterns"), lighthouse: has.has("lighthouse"), power: glow * 1.5 });
+    uCloudShade.value = night ? 0 : weather === "sunny" ? 0.26 : stormy ? 0.12 : 0.34;
+  }, [radius, placed, has, glow, night, weather, stormy]);
+  const cold = season === "winter" || hours < 8 || night;
+  const lily = plots.map((p, i) => (p.species === "lotus" && p.stage >= 2 && !p.hidden && !p.crystal ? i : "")).join();
+  const vents = useMemo(() => ventsOf({ radius, props: placed, cold, warmWater: lily.split(",").filter(Boolean).map((i) => ({ x: spots[+i][0], z: spots[+i][1] })) }), [radius, placed, cold, lily, spots]);
+  const vapourLight = useMemo(() => new THREE.Color(mood.sun).multiplyScalar(mood.sunPower * 0.16).add(new THREE.Color(mood.fill).multiplyScalar(mood.fillPower * 0.3)), [mood]);
+  const mist = (hours < 8.5 || night ? 0.5 : stormy ? 0.4 : season === "winter" ? 0.3 : season === "autumn" ? 0.22 : 0.1) * (q.mist ? 1 : 0);
+  // Sunbeams show when the sun is low and the air is damp
+  const lowSun = Math.max(1 - Math.abs(hours - 7.4) / 1.8, 1 - Math.abs(hours - 17.2) / 1.9, 0);
+  const beams = q.shafts && !night && !stormy ? 0.05 + lowSun * 0.3 : 0;
   const picked = edit && edit.selected !== null ? placed[edit.selected] : undefined;
   const pineColor = mix("#2f8f4e", look.leafTint, season === "winter" ? 0.4 : 0);
 
@@ -240,12 +263,12 @@ export function IslandStage({ view, edit, locked = false, onInteract, children }
   return (
     <div ref={wrapper} className={cn("relative w-full overflow-hidden border bg-sky-200 dark:bg-slate-900", fullscreen ? "h-screen" : "rounded-3xl h-[calc(100dvh-13rem)] lg:h-[calc(100dvh-8rem)] min-h-[440px]")}>
       <Canvas
-        shadows
+        shadows={q.cinematic ? "basic" : "percentage"}
         dpr={q.dpr}
         frameloop={visible ? "always" : "never"}
         camera={{ position: [0, 14, 21], fov: 45, near: 0.1, far: 300 }}
-        gl={{ antialias: smoothEdges, powerPreference: "high-performance" }}
-        onCreated={({ gl }) => void (gl.toneMapping = THREE.NeutralToneMapping)}
+        gl={{ antialias: smoothEdges && !q.film, powerPreference: "high-performance" }}
+        onCreated={({ gl, camera }) => void (camera.layers.enable(NO_MIRROR), ((gl.toneMapping = THREE.ACESFilmicToneMapping), (gl.toneMappingExposure = 0.95)))}
         onPointerMissed={() => select(null)}
         aria-hidden="true"
       >
@@ -253,13 +276,19 @@ export function IslandStage({ view, edit, locked = false, onInteract, children }
         <Governor tier={tier} auto={quality === "auto"} ceiling={touch ? "medium" : learned?.ceiling ?? "high"} onTier={(t) => (remember(tier, t), setAutoTier(t))} />
         <fog attach="fog" args={[mood.horizon, 45, 150]} />
         <SkyDome mood={mood} sun={moon} night={night} still={reducedMotion} />
-        <Lighting mood={mood} sun={moon} shadowMapSize={q.shadowMap} signature={`${shadowKey}|${season}`} />
+        <Lighting mood={mood} sun={moon} studio={q.studio} shadowMapSize={q.shadowMap} signature={`${shadowKey}|${season}`} />
         <group onClick={edit ? tapGround : undefined}>
           <Terrain radius={radius} look={look} spots={paths} />
         </group>
         <Sea radius={radius} mood={mood} sun={moon} />
         <Vegetation radius={radius} avoid={bare} paths={paths} season={season} look={look} grassCount={season === "winter" ? Math.round(q.grass * 0.3) : q.grass} flowerCount={Math.round(q.flowers * look.flowers)} detail={q.detail} />
-        <Clouds weather={weather} reducedMotion={reducedMotion} />
+        {q.cloudSteps ? <VolumeClouds weather={weather} mood={mood} sun={moon} steps={q.cloudSteps} reducedMotion={reducedMotion} /> : <Clouds weather={weather} reducedMotion={reducedMotion} />}
+        {q.studio && <Studio mood={mood} strength={night ? 0.4 : season === "winter" ? 0.3 : 0.42} />}
+        {beams > 0.02 && <SunShafts mood={mood} sun={moon} amount={beams} radius={radius} count={q.shafts} />}
+        {glow > 0 && <Halos />}
+        {q.cinematic && <Mirror />}
+        {!reducedMotion && <Air vents={vents} light={vapourLight} detail={q.detail} />}
+        {mist > 0 && <Mist radius={radius} amount={mist} light={vapourLight} count={q.mist} />}
         <Weathering season={season} heavy={stormy && season === "winter"} raining={raining} night={night} detail={q.detail} reducedMotion={reducedMotion} />
         {night && season !== "winter" && <Fireflies radius={radius} reducedMotion={reducedMotion} />}
         {!night && !stormy && !reducedMotion && season !== "winter" && <Butterflies spots={paths} radius={radius} count={season === "autumn" ? 3 : 6} />}
@@ -308,7 +337,7 @@ export function IslandStage({ view, edit, locked = false, onInteract, children }
         {crew.map((c, i) => <Companion key={c.id} who={c} index={i} radius={radius} grid={obstacleGrid} night={night} speech={speech && speech.n % crew.length === i ? speech.text : null} reducedMotion={reducedMotion} />)}
         {mode === "explore" && <Player color={me.color} stage={me.stage} radius={radius} grid={obstacleGrid} interactables={interactables} reducedMotion={reducedMotion} onInteract={onInteract} />}
         <SplashPool reducedMotion={reducedMotion} />
-        {q.glow && <Glow night={night || sky.phase === "dusk"} soft={mode === "overview"} />}
+        {q.film && <Film key={tier} mood={mood} season={season} night={night || sky.phase === "dusk"} soft={mode === "overview"} depth={q.film.focus === "lens"} samples={q.film.samples} scale={q.film.scale} />}
         <CameraRig radius={radius} focus={mode === "overview" && activeIndex >= 0 ? positions[activeIndex] : null} reducedMotion={reducedMotion} />
       </Canvas>
 
@@ -342,6 +371,16 @@ export function IslandStage({ view, edit, locked = false, onInteract, children }
 function Weathering(p: Omit<React.ComponentProps<typeof SeasonParticles>, "px">) {
   const height = useThree((s) => s.size.height * s.viewport.dpr);
   return <SeasonParticles {...p} px={height * 1.2} />;
+}
+
+function Halos() {
+  const height = useThree((s) => s.size.height * s.viewport.dpr);
+  return <LampHalos px={height * 1.2} />;
+}
+
+function Air(p: Omit<React.ComponentProps<typeof Vapour>, "px">) {
+  const height = useThree((s) => s.size.height * s.viewport.dpr);
+  return <Vapour {...p} px={height * 1.2} />;
 }
 
 /** Where a plot stands, for effects triggered outside the canvas. */

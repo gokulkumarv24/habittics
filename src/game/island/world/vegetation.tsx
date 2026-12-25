@@ -6,7 +6,7 @@ import { islandHeight, noise2 } from "@/lib/island";
 import type { Season, SeasonLook } from "@/lib/season";
 import { cached, geo } from "../engine/assets";
 import { model, type Shape } from "../engine/merge";
-import { bladeMaterial, foliageMaterial, solidMaterial } from "../engine/wind";
+import { bladeMaterial, foliageMaterial, solidMaterial, stoneMaterial } from "../engine/surface";
 import { pathAt } from "./terrain";
 
 const FLOWER_COLORS = ["#f472b6", "#fbbf24", "#a78bfa", "#fb923c", "#f9a8d4", "#ffffff"];
@@ -139,7 +139,7 @@ export function Vegetation({ radius, avoid, paths, season, look, grassCount, flo
     <>
       <Scattered spots={blades} shape={tuft()} material={bladeMaterial()} place={placeGrass} colorOf={style.grass} />
       <Scattered spots={blooms} shape={blossom()} material={foliageMaterial()} place={placeFlower} colorOf={flowerColor} />
-      <Scattered spots={stones} shape={stone()} material={solidMaterial()} place={placeStone} shadows />
+      <Scattered spots={stones} shape={stone()} material={stoneMaterial()} place={placeStone} shadows />
       <Scattered spots={bits} shape={model(`litter|${season}`, litter.shapes)} material={solidMaterial()} place={style.placeBit} colorOf={style.bit} />
     </>
   );

@@ -8,6 +8,7 @@ import type { Mood } from "@/lib/island-mood";
 import { geo } from "../engine/assets";
 import { clampDelta } from "../engine/loop";
 import { model } from "../engine/merge";
+import { CLOUD_COUNT, isDark, type Weather } from "./clouds";
 
 const vertex = /* glsl */ `
   varying vec3 vDir;
@@ -61,12 +62,9 @@ const cloud = (dark: boolean) =>
     }))
   );
 
-type Weather = "sunny" | "partly" | "cloudy" | "rainy" | "fresh";
-
-/** Drifting clouds; count and tone follow the week's consistency. One draw call. */
+/** Simple solid clouds for slower devices. */
 export function Clouds({ weather, reducedMotion }: { weather: Weather; reducedMotion: boolean }) {
-  const count = weather === "sunny" ? 3 : weather === "partly" || weather === "fresh" ? 5 : weather === "cloudy" ? 8 : 10;
-  const dark = weather === "rainy" || weather === "cloudy";
+  const count = CLOUD_COUNT[weather], dark = isDark(weather);
   const mesh = useRef<THREE.InstancedMesh>(null);
   const o = useMemo(() => new THREE.Object3D(), []);
   const t = useRef(0);

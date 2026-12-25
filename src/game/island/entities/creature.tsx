@@ -8,7 +8,7 @@ import { islandHeight } from "@/lib/island";
 import { clampDelta } from "../engine/loop";
 import { geo, mat } from "../engine/assets";
 import { model, type Shape, type V3 } from "../engine/merge";
-import { solidMaterial } from "../engine/wind";
+import { solidMaterial } from "../engine/surface";
 import { resolveCollisions, type SpatialGrid } from "../systems/colliders";
 import { useGame } from "../store";
 

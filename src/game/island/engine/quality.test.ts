@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { SEASONS } from "@/lib/season";
 import { mixHex, moodFor } from "@/lib/island-mood";
-import { govern, governorStart, startingQuality, typicalFps, type GovernorState } from "./quality";
+import { govern, governorStart, MIN_SCALE, nextScale, startingQuality, typicalFps, type GovernorState } from "./quality";
 
 const run = (s: GovernorState, fps: number, windows: number) => {
   for (let i = 0; i < windows; i++) s = govern(s, fps);
@@ -33,6 +33,16 @@ describe("quality governor", () => {
     const smooth = Array(170).fill(1 / 60);
     expect(typicalFps([...smooth, 0.4, 0.4, 0.4, 0.3])).toBeCloseTo(60);
     expect(typicalFps(Array(90).fill(1 / 30))).toBeCloseTo(30);
+  });
+  it("shrinks the picture a little before giving up a tier, and never below the limit", () => {
+    expect(nextScale(0.85, 60)).toBe(0.85);
+    expect(nextScale(0.85, 50)).toBeCloseTo(0.77);
+    expect(nextScale(0.85, 30)).toBeCloseTo(0.68);
+    expect(nextScale(0.63, 20)).toBe(MIN_SCALE);
+  });
+  it("doesn't settle for a choppy high tier when medium would be smooth", () => {
+    expect(run(governorStart("high"), 50, 2).tier).toBe("medium");
+    expect(run(governorStart("medium"), 50, 20).tier).toBe("medium");
   });
   it("respects the ceiling", () => {
     let s = governorStart("medium");

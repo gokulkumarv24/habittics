@@ -5,8 +5,8 @@ import * as THREE from "three";
 import { useFrame, type ThreeEvent } from "@react-three/fiber";
 import { clampDelta } from "../engine/loop";
 import { geo, mat } from "../engine/assets";
-import { foliageMaterial } from "../engine/wind";
-import { dropModel, plantModel } from "./plant-models";
+import { foliageMaterial, leafMaterial } from "../engine/surface";
+import { crownModel, dropModel, plantModel } from "./plant-models";
 
 const DROUGHT = new THREE.Color("#b5a27a");
 const dropMaterial = new THREE.MeshStandardMaterial({ vertexColors: true, emissive: "#0ea5e9", emissiveIntensity: 0.45, roughness: 0.25 });
@@ -88,8 +88,9 @@ export const Plant3D = memo(function Plant3D(p: PlantProps) {
   const drop = useRef<THREE.Group>(null);
   const leaf = useMemo(() => (p.wilted ? `#${new THREE.Color(p.leaf).lerp(DROUGHT, 0.65).getHexString()}` : p.leaf), [p.leaf, p.wilted]);
   const shape = plantModel(p.species, p.stage, leaf, p.bloom, p.snow);
+  const crown = crownModel(p.species, p.stage, leaf, p.bloom, p.snow);
   const growth = useSpringGrowth(shape, p.watered, 0.25 + (p.phase % 1.3), p.reducedMotion);
-  const top = shape.boundingBox!.max.y;
+  const top = Math.max(shape.boundingBox!.max.y, crown?.boundingBox!.max.y ?? 0);
 
   useFrame(({ clock }) => {
     if (!drop.current) return;
@@ -107,6 +108,7 @@ export const Plant3D = memo(function Plant3D(p: PlantProps) {
     <group position={p.position}>
       <group ref={growth} rotation-y={p.species === "sunflower" ? 0 : p.phase} onClick={click} onPointerOver={(e) => (e.stopPropagation(), setHover(true))} onPointerOut={() => setHover(false)}>
         <mesh geometry={shape} material={foliageMaterial()} castShadow />
+        {crown && <mesh geometry={crown} material={leafMaterial()} castShadow />}
       </group>
       {(p.highlighted || hover) && <mesh geometry={geo.ring()} material={mat(p.highlighted ? "#fde047" : "#ffffff", { basic: true, opacity: 0.85 })} position-y={0.14} scale={1.05} />}
       {p.thirsty && (

@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { geo } from "../engine/assets";
 import { model, type Shape, type V3 } from "../engine/merge";
+import { growTree, leafCards } from "./fractal";
 
 /** Rough height of a plant at each growth stage (0-5). */
 const H = [0.3, 0.5, 0.95, 1.45, 1.95, 2.45];
@@ -16,8 +17,6 @@ const soil = (): Shape[] => [
   ...around(4, (a, i): Shape => ({ g: geo.dodeca(), c: "#8d9aa8", tip: "#b9c4cf", s: 0.055 + (i % 2) * 0.02, p: at(a + 0.5, 0.44, 0.05) })),
 ];
 
-/** A clump of leaves: dark below, light on top. */
-const clump = (leaf: string, r: number, p: V3, tip = shade(leaf, 0.12)): Shape => ({ g: geo.ico1(), c: shade(leaf, -0.09), tip, s: [r, r * 0.88, r], p, rough: 0.1, sway: 0.045 });
 /** A pointed leaf growing from radius `r`, height `y`, leaning outwards by `tilt`. */
 const leafOut = (c: string, a: number, r: number, y: number, len: number, w: number, tilt: number, sway = 0.1): Shape => {
   const turn = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI / 2 - a);
@@ -29,6 +28,26 @@ const leafOut = (c: string, a: number, r: number, y: number, len: number, w: num
 const move = (s: Shape, x: number, z: number): Shape => ({ ...s, p: [s.p![0] + x, s.p![1], s.p![2] + z] });
 const stem = (x: number, z: number, h: number, w = 0.03, c = STEM): Shape => ({ g: geo.cylinder(5), c: shade(c, -0.05), tip: c, s: [w, h, w], p: [x, h / 2, z], sway: 0.1 });
 
+/** Species that are real trees: branches by fractal rule, leaves as masked cards. */
+const TREES: Record<string, { bark: string; barkTip: string; lean: number; spread: number; seed: number; leafSize: number }> = {
+  sprout: { bark: BARK, barkTip: BARK_TIP, lean: 0.04, spread: 0.62, seed: 11, leafSize: 0.17 },
+  cherry: { bark: "#4f3426", barkTip: "#86604c", lean: 0.2, spread: 0.86, seed: 29, leafSize: 0.18 },
+};
+const tree = (species: string, stage: number) => {
+  const t = TREES[species];
+  return growTree({ height: H[stage] * (species === "cherry" ? 0.86 : 0.92), width: 0.045 + stage * 0.02, depth: stage >= 4 ? 3 : 2, spread: t.spread, lean: t.lean, bark: t.bark, barkTip: t.barkTip, seed: t.seed });
+};
+/** The crown of a tree, or null for plants that have none. */
+export function crownModel(species: string, stage: number, leaf: string, bloom: string, snow: number): THREE.BufferGeometry | null {
+  if (!TREES[species] || stage < 2) return null;
+  const blossoming = species === "cherry" ? (stage >= 5 ? 0.9 : stage >= 4 ? 0.4 : 0) : 0;
+  const c = blend(leaf, bloom, blossoming);
+  return leafCards(`${species}|${stage}|${leaf}|${bloom}|${snow}`, () => ({
+    tips: tree(species, stage).tips, size: TREES[species].leafSize * (0.42 + stage * 0.08), perTip: stage >= 4 ? 9 : 12,
+    low: shade(c, -0.05), high: shade(c, 0.17), accent: species === "sprout" && stage >= 5 ? bloom : undefined, snow,
+  }));
+}
+
 type Build = (stage: number, leaf: string, bloom: string) => Shape[];
 
 const seedling: Build = (stage, leaf) =>
@@ -37,16 +56,8 @@ const seedling: Build = (stage, leaf) =>
     : [stem(0, 0, 0.36), ...around(2, (a) => leafOut(leaf, a, 0.01, 0.3, 0.3, 0.13, 0.95)), leafOut(leaf, 1.5, 0, 0.34, 0.2, 0.08, 0.2)];
 
 const MODELS: Record<string, Build> = {
-  // Round, friendly tree covered in small blossoms
-  sprout: (s, leaf, bloom) => {
-    const h = H[s], r = 0.2 + s * 0.085, y = h * 0.62;
-    return [
-      { g: geo.taper(7), c: BARK, tip: BARK_TIP, s: [0.05 + s * 0.022, h * 0.62, 0.05 + s * 0.022], p: [0, h * 0.31, 0], rough: 0.05 },
-      clump(leaf, r, [0, y + r * 0.55, 0]),
-      ...(s >= 3 ? around(s, (a, i) => clump(leaf, r * 0.62, [Math.cos(a) * r * 0.85, y + (i % 2) * r * 0.45, Math.sin(a) * r * 0.85])) : []),
-      ...(s >= 5 ? around(11, (a, i): Shape => ({ g: geo.dodeca(), c: bloom, tip: shade(bloom, 0.1), s: 0.075, p: at(a * 1.6, r * (1.05 + (i % 3) * 0.12), y + (i % 4) * r * 0.42), sway: 0.045 })) : []),
-    ];
-  },
+  // Round, friendly tree; its leaves come from crownModel
+  sprout: (s) => tree("sprout", s).wood,
   // Fountain of arching fronds
   fern: (s, leaf) => {
     const n = 5 + s * 2, len = 0.32 + s * 0.17;
@@ -130,19 +141,11 @@ const MODELS: Record<string, Build> = {
       }),
     ];
   },
-  // Leaning trunk under wide, flat clouds of blossom
-  cherry: (s, leaf, bloom) => {
-    const h = H[s], w = 0.05 + s * 0.022, c = s >= 5 ? bloom : s >= 4 ? blend(leaf, bloom, 0.35) : leaf;
-    const spots: [number, number, number, number][] = [[0.12, 1, 0, 0.5], [-0.42, 0.84, 0.12, 0.38], [0.52, 0.86, -0.14, 0.36], [0.02, 0.82, -0.44, 0.34], [0.12, 0.8, 0.46, 0.33]];
-    const n = [0, 0, 1, 3, 4, 5][s], k = 0.35 + s * 0.13;
-    return [
-      { g: geo.taper(7), c: "#4f3426", tip: "#7d5642", s: [w * 1.15, h * 0.42, w * 1.15], p: [-0.03, h * 0.2, 0], r: [0, 0, -0.12], rough: 0.08 },
-      { g: geo.taper(6), c: "#6a4635", tip: "#7d5642", s: [w * 0.8, h * 0.42, w * 0.8], p: [0.05, h * 0.56, 0], r: [0, 0, -0.08] },
-      ...(s >= 3 ? [[0.32, -0.75], [-0.24, 0.8]].map(([x, r]): Shape => ({ g: geo.taper(5), c: "#6a4635", s: [w * 0.45, h * 0.34, w * 0.45], p: [x * k, h * 0.62, 0], r: [0, 0, r] })) : []),
-      ...spots.slice(0, n).map(([x, y, z, r]): Shape => ({ g: geo.ico1(), c: shade(c, -0.07), tip: shade(c, 0.08), s: [r * k * 1.35, r * k * 0.85, r * k * 1.35], p: [x * k, h * y * 0.92, z * k], rough: 0.13, sway: 0.045 })),
-      ...(s >= 5 ? around(12, (a, i): Shape => ({ g: geo.octa(), c: bloom, s: [0.05, 0.008, 0.035], p: at(a * 1.7, 0.5 + (i % 4) * 0.12, 0.12 - (i % 4) * 0.02) })) : []),
-    ];
-  },
+  // Leaning trunk with wide branches, petals on the ground when it blooms
+  cherry: (s, _leaf, bloom) => [
+    ...tree("cherry", s).wood,
+    ...(s >= 5 ? around(14, (a, i): Shape => ({ g: geo.octa(), c: bloom, s: [0.05, 0.008, 0.035], p: at(a * 1.7, 0.5 + (i % 4) * 0.12, 0.12 - (i % 4) * 0.02) })) : []),
+  ],
 };
 
 /** One merged, cached model per look: a whole plant is a single draw call. */

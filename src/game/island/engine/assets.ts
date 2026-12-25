@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { dress } from "./surface";
 
 /**
  * Asset manager for procedural assets. Every plant, crystal and prop reuses the
@@ -62,6 +63,7 @@ export function mat(color: string, o: MatOpts = {}): THREE.Material {
           transparent,
           opacity: o.opacity ?? 1,
         });
+    if (!o.basic && !transparent) dress(m as THREE.MeshStandardMaterial, o.flat === false ? {} : { bump: 0.012, rough: 0.5, scale: 0.35 });
     materials.set(key, m);
   }
   return m;

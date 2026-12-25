@@ -4,6 +4,7 @@ import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from "rea
 import * as THREE from "three";
 import { useFrame, type ThreeEvent } from "@react-three/fiber";
 import { geo, mat, type MatOpts } from "../engine/assets";
+import { emitDust } from "../store";
 
 type V3 = [number, number, number];
 
@@ -81,6 +82,8 @@ export function PoppingBatch({ placements, onPick }: { placements: Placement[]; 
 function Pop({ placement }: { placement: Placement }) {
   const root = useRef<THREE.Group>(null);
   const t = useRef(0);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => emitDust(placement.x, placement.y, placement.z), []);
   const own = useMemo(() => [{ ...placement, x: 0, y: 0, z: 0 }], [placement]);
   useFrame((_, dt) => {
     if (!root.current) return;

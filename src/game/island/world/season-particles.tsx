@@ -3,7 +3,7 @@
 import { useMemo } from "react";
 import * as THREE from "three";
 import { SEASON_LOOK, type Season } from "@/lib/season";
-import { uTime } from "../engine/wind";
+import { uTime } from "../engine/surface";
 
 interface Fall {
   count: number;

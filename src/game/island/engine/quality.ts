@@ -13,13 +13,23 @@ export interface QualitySettings {
   flowers: number;
   /** Share of leaves, drifts, snowflakes and similar small things */
   detail: number;
-  glow: boolean;
+  /** Film stage: "tilt" softens the edges, "lens" focuses by real distance. null draws straight to the screen */
+  film: { focus: "tilt" | "lens"; samples: number; /** Share of full resolution the 3D picture starts at */ scale: number } | null;
+  /** Steps through each raymarched cloud; 0 uses solid ones */
+  cloudSteps: number;
+  /** Softbox reflections */
+  studio: boolean;
+  mist: number;
+  /** Visible sunbeams */
+  shafts: number;
+  /** Contact-hardening shadows and a mirrored island in the sea */
+  cinematic: boolean;
 }
 
 export const QUALITY: Record<Quality, QualitySettings> = {
-  low: { dpr: [1, 1.25], shadowMap: 512, grass: 500, flowers: 90, detail: 0.5, glow: false },
-  medium: { dpr: [1, 1.5], shadowMap: 1024, grass: 1100, flowers: 180, detail: 0.8, glow: false },
-  high: { dpr: [1, 1.75], shadowMap: 2048, grass: 2000, flowers: 280, detail: 1, glow: true },
+  low: { dpr: [1, 1.25], shadowMap: 512, grass: 500, flowers: 90, detail: 0.5, film: null, cloudSteps: 0, studio: false, mist: 0, shafts: 0, cinematic: false },
+  medium: { dpr: [1, 1.5], shadowMap: 1024, grass: 1100, flowers: 180, detail: 0.8, film: { focus: "tilt", samples: 2, scale: 0.8 }, cloudSteps: 7, studio: true, mist: 7, shafts: 6, cinematic: false },
+  high: { dpr: [1, 1.75], shadowMap: 2048, grass: 2000, flowers: 280, detail: 1, film: { focus: "lens", samples: 4, scale: 1 }, cloudSteps: 20, studio: true, mist: 16, shafts: 10, cinematic: true },
 };
 
 export const QUALITY_KEY = "habitflow:island-quality";
@@ -58,6 +68,7 @@ export function remember(from: Quality, to: Quality) {
 
 export const WINDOW_SEC = 3;
 const TOO_SLOW = 42;
+const SMOOTH = 55;
 const CRAWLING = 32; // the high tier gets no second chance below this
 const PLENTY = 56;
 const PATIENCE = 4; // good windows needed before trying a higher tier
@@ -66,6 +77,16 @@ const PATIENCE = 4; // good windows needed before trying a higher tier
 export function typicalFps(frameTimes: number[]): number {
   const sorted = [...frameTimes].sort((a, b) => a - b);
   return 1 / (sorted[Math.floor(sorted.length / 2)] || 1);
+}
+
+export const MIN_SCALE = 0.62;
+/**
+ * Adaptive resolution: a slow window first makes the 3D picture a little smaller,
+ * which is barely visible, before a whole tier is given up. It never grows back
+ * while the island is open, so the picture doesn't pulse.
+ */
+export function nextScale(scale: number, fps: number): number {
+  return fps >= SMOOTH ? scale : Math.max(MIN_SCALE, Math.round(scale * (fps < TOO_SLOW ? 0.8 : 0.9) * 100) / 100);
 }
 
 export interface GovernorState {
@@ -84,7 +105,8 @@ export const governorStart = (tier: Quality): GovernorState => ({ tier, good: 0,
  */
 export function govern(s: GovernorState, fps: number, ceiling: Quality = "high"): GovernorState {
   const i = TIERS.indexOf(s.tier);
-  if (fps < TOO_SLOW) {
+  // High is a luxury: it has to be as smooth as the tier below it
+  if (fps < (s.tier === "high" ? SMOOTH : TOO_SLOW)) {
     const bad = s.bad + 1;
     const patience = s.tier === "high" ? (fps < CRAWLING ? 1 : 2) : 3;
     if (bad < patience || i === 0) return { ...s, bad, good: 0 };

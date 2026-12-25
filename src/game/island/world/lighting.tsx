@@ -10,7 +10,7 @@ import type { Mood } from "@/lib/island-mood";
  * casts shadows changes (`signature`), not every frame. Moving things use cheap
  * blob shadows instead.
  */
-export function Lighting({ mood, sun, shadowMapSize, signature }: { mood: Mood; sun: [number, number, number]; shadowMapSize: number; signature: string }) {
+export function Lighting({ mood, sun, shadowMapSize, signature, studio }: { mood: Mood; studio: boolean; sun: [number, number, number]; shadowMapSize: number; signature: string }) {
   const gl = useThree((s) => s.gl);
   const refreshUntil = useRef(0);
 
@@ -28,7 +28,7 @@ export function Lighting({ mood, sun, shadowMapSize, signature }: { mood: Mood; 
 
   return (
     <>
-      <hemisphereLight args={[mood.fill, mood.bounce, mood.fillPower]} />
+      <hemisphereLight args={[mood.fill, mood.bounce, mood.fillPower * (studio ? 0.5 : 0.82)]} />
       <directionalLight
         key={shadowMapSize}
         // Never lower than this, or shadows would stretch across the whole island
@@ -44,7 +44,7 @@ export function Lighting({ mood, sun, shadowMapSize, signature }: { mood: Mood; 
         shadow-camera-far={80}
         shadow-bias={-0.0004}
         shadow-normalBias={0.03}
-        shadow-radius={3}
+        shadow-radius={5}
       />
     </>
   );

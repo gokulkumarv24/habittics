@@ -83,7 +83,13 @@ World rules without any 3D code live in `src/lib/island.ts` and are unit-tested.
 Players choose one in the island settings, or leave it on Automatic: `Governor`
 measures the typical frame time every 3 seconds, steps down when it stays slow and
 up after a steady stretch, and remembers for 14 days if High was too heavy. Touch
-devices never go above Medium on Automatic; only High has glow and soft focus.
+devices never go above Medium on Automatic.
+
+| | Low | Medium | High |
+|---|---|---|---|
+| Film stage | Tone mapping only | Edge blur, bloom, grade | Focus by real distance |
+| Clouds | Solid | Raymarched, 8 steps | 20 steps |
+| Softbox, mist | No | Yes | Yes |
 
 | Look | Where |
 |---|---|
@@ -93,7 +99,13 @@ devices never go above Medium on Automatic; only High has glow and soft focus.
 | Grass, flowers, seasonal litter | `world/vegetation.tsx` |
 | Plant shapes per species and stage | `entities/plant-models.ts` |
 | Butterflies, fish, footprints, fireflies | `world/life.tsx` |
-| Glow | `systems/glow.tsx` |
+| Bloom, miniature focus, colour grade, ACES tone mapping, grain | `systems/film.tsx` |
+| Softbox lighting | `world/studio.tsx` |
+| Practical lights, chimneys and steam sources | `entities/lamps.ts` |
+| Raymarched clouds | `world/clouds.tsx` |
+| Steam, smoke, embers, mist | `world/vapour.tsx` |
+| Bumps, uneven roughness, lamp light, cloud shadows on every material | `engine/surface.ts` |
+| Baked noise (2D detail, 3D clouds) | `engine/textures.ts` |
 
 Never put `backdrop-blur` over the canvas: the browser redoes it every frame, which
 cost more than drawing the island (38 against 54 fps).
@@ -106,6 +118,12 @@ Medium with 35 draw calls. It was 103 draw calls before models were merged.
 | Technique | Where | Why |
 |---|---|---|
 | Prop batching | `entities/parts.tsx` | All decorations share about 30 draw calls |
+| Adaptive resolution | `quality.ts`, `film.tsx` | The 3D picture starts at 85% on Medium and shrinks before a tier is dropped; buttons stay sharp |
+| Baked noise | `engine/textures.ts` | One lookup instead of computing noise per pixel |
+| Mip-level blur | `systems/film.tsx` | Bloom and focus read the picture's own small copies, not long blur chains |
+| 32-bit HDR picture | `systems/film.tsx` | Half the memory traffic of 64-bit |
+| Analytic lamps | `engine/surface.ts` | 14 lights in one shared loop, no extra light objects or shadows |
+| Calculated sea floor | `world/sea.tsx` | Refraction without drawing the scene twice |
 | Merged models | `engine/merge.ts` | A detailed plant or creature is one draw call, colours baked in |
 | Instancing | `vegetation.tsx` | About 1,800 grass blades in one draw call |
 | GPU animation | sea, wind, snow, rain and leaves | No per-blade work on the CPU |

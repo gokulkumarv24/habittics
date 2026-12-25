@@ -6,7 +6,7 @@ import { useFrame } from "@react-three/fiber";
 import { islandHeight } from "@/lib/island";
 import { geo } from "../engine/assets";
 import { model } from "../engine/merge";
-import { solidMaterial } from "../engine/wind";
+import { solidMaterial } from "../engine/surface";
 import { useGame } from "../store";
 
 /** Fireflies at night: additive points drifting over the island. */
