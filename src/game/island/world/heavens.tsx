@@ -423,7 +423,7 @@ export function Heavens({ mood, bodies, night, stars, still, cloudy, cover, name
     u.uSunAt.value.set(sx, sy, sz);
     u.uGlow.value.set(mood.sun).lerp(new THREE.Color("#ffffff"), 0.45 * (1 - night)).lerp(new THREE.Color(mood.horizon), night * 0.8).multiplyScalar(THREE.MathUtils.lerp(1.05, 0.5, night) * (cloudy ? 0.6 : 1));
     u.uVeil.value = cover;
-    u.uDay.value = (1 - night) * (cloudy ? 0.4 : 1);
+    u.uDay.value = (1 - night) * (cloudy ? 0.1 : 1);
     u.uNight.value = night * dim;
   }, [u, gl, mood, sx, sy, sz, night, cloudy, cover, dim]);
   return (

@@ -97,12 +97,13 @@ const mistVertex = /* glsl */ `
   uniform float uTime;
   attribute float seed;
   varying vec2 vUv;
-  varying float vSeed;
+  varying float vSeed, vAbove;
   void main() {
     vUv = uv; vSeed = seed;
     vec4 at = modelViewMatrix * instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0);
     at.x += sin(uTime * 0.12 + seed * 9.0) * 1.2;
     at.xy += position.xy * vec2(9.0, 2.6) * (0.8 + seed * 0.5);
+    vAbove = (inverse(viewMatrix) * at).y; // height over the water
     gl_Position = projectionMatrix * at;
   }
 `;
@@ -111,11 +112,11 @@ const mistFragment = /* glsl */ `
   uniform vec3 uLit;
   uniform sampler2D uDetail;
   varying vec2 vUv;
-  varying float vSeed;
+  varying float vSeed, vAbove;
   void main() {
     vec2 q = vUv - 0.5;
     float n = texture2D(uDetail, q * vec2(0.42, 0.16) + vec2(vSeed + uTime * 0.006, vSeed * 2.3)).a;
-    float a = smoothstep(0.5, 0.05, length(q)) * smoothstep(0.25, 0.8, n) * uAmount;
+    float a = smoothstep(0.5, 0.05, length(q)) * smoothstep(0.25, 0.8, n) * smoothstep(0.05, 0.8, vAbove) * uAmount; // no hard line where it meets the sea
     gl_FragColor = vec4(uLit, a);
     #include <tonemapping_fragment>
     #include <colorspace_fragment>

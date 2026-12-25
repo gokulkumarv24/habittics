@@ -8,7 +8,7 @@ import { localDateKey } from "@/lib/dates";
 import { getSpecies } from "@/lib/garden";
 import { grovePositions, habitPositions, islandHeight, islandRadiusFor, skyFor, unlockedDecorations } from "@/lib/island";
 import { canPlace, getDecor, type DecorItem, type PlacedItem } from "@/lib/island-decor";
-import { moodFor } from "@/lib/island-mood";
+import { moodFor, overcast } from "@/lib/island-mood";
 import { SEASON_LOOK, SEASONS, seasonOf, type Season } from "@/lib/season";
 import { Governor, Ticker } from "./engine/governor";
 import { detectCeiling, detectQuality, QUALITY_KEY, settingsFor, recall, remember, TIERS, type Quality, type QualityChoice } from "./engine/quality";
@@ -154,6 +154,9 @@ function useSky(hours: number, days: number, squeeze: number) {
   }, [hours, days, squeeze]);
 }
 
+/** No glitter on the water when clouds hide the Sun */
+const OVERHEAD: Vec = [0, 1, 0];
+
 /** Local time as fractional hours, refreshed every five minutes. */
 function useHours() {
   const read = () => new Date().getHours() + new Date().getMinutes() / 60;
@@ -225,8 +228,8 @@ export function IslandStage({ view, edit, locked = false, onInteract, children }
   });
   const season = choice === "auto" ? seasonOf(view.dayKey ?? sky3.dayKey) : choice;
   const look = SEASON_LOOK[season];
-  const mood = useMemo(() => moodFor(hours, season), [hours, season]);
   const stormy = weather === "rainy";
+  const mood = useMemo(() => (stormy ? overcast(moodFor(hours, season)) : moodFor(hours, season)), [hours, season, stormy]);
   const raining = stormy && season !== "winter"; // in winter a storm is heavy snow
   const [sound, toggleSound] = useSoundscape({ rain: raining, night, winter: season === "winter" });
 
@@ -374,7 +377,7 @@ export function IslandStage({ view, edit, locked = false, onInteract, children }
         <group onClick={edit ? tapGround : locked ? undefined : tapLand}>
           <Terrain radius={radius} look={look} spots={paths} />
         </group>
-        <Sea radius={radius} mood={mood} sun={sky3.glitter} />
+        <Sea radius={radius} mood={mood} sun={stormy ? OVERHEAD : sky3.glitter} />
         <Vegetation radius={radius} avoid={bare} paths={paths} season={season} look={look} grassCount={season === "winter" ? Math.round(q.grass * 0.3) : q.grass} flowerCount={Math.round(q.flowers * look.flowers)} detail={q.detail} />
         {q.cloudSteps ? <VolumeClouds night={sky3.dark} weather={weather} mood={mood} sun={moon} steps={q.cloudSteps} reducedMotion={reducedMotion} /> : null}
         {q.studio && <Studio mood={mood} strength={night ? 0.4 : season === "winter" ? 0.3 : 0.42} />}
@@ -383,7 +386,7 @@ export function IslandStage({ view, edit, locked = false, onInteract, children }
         {q.cinematic && <Mirror />}
         {!reducedMotion && <Air vents={vents} light={vapourLight} detail={q.detail} />}
         {mist > 0 && <Mist radius={radius} amount={mist} light={vapourLight} count={touch ? Math.ceil(q.mist / 2) : q.mist} />}
-        <Weathering season={season} heavy={stormy && season === "winter"} raining={raining} night={night} detail={q.detail} reducedMotion={reducedMotion} />
+        <Weathering radius={radius} season={season} heavy={stormy && season === "winter"} raining={raining} night={night} detail={q.detail} reducedMotion={reducedMotion} />
         {night && season !== "winter" && <Fireflies radius={radius} reducedMotion={reducedMotion} />}
         {!night && !stormy && !reducedMotion && season !== "winter" && <Butterflies spots={paths} radius={radius} count={season === "autumn" ? 3 : 6} />}
         {!reducedMotion && <JumpingFish radius={radius} />}

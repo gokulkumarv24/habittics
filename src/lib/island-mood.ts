@@ -48,3 +48,12 @@ export function moodFor(hours: number, season: Season): Mood {
   if (season === "winter") m.sunPower = (m.sunPower as number) * 0.8;
   return m as unknown as Mood;
 }
+
+/** Under storm clouds: colours sink to slate, the sun is a dim patch and most light comes from everywhere. */
+export function overcast(m: Mood, amount = 1): Mood {
+  const grey = (c: string, dim: number, t: number) => {
+    const [r, g, b] = hex(c), l = Math.round((r * 0.3 + g * 0.59 + b * 0.11) * dim), at = (k: number) => Math.min(255, Math.round(l * k)).toString(16).padStart(2, "0");
+    return mixHex(c, `#${at(0.93)}${at(1)}${at(1.09)}`, t * amount);
+  };
+  return { ...m, top: grey(m.top, 0.62, 0.85), horizon: grey(m.horizon, 0.72, 0.8), sun: grey(m.sun, 0.8, 0.8), fill: grey(m.fill, 0.92, 0.6), bounce: grey(m.bounce, 0.8, 0.5), shallow: grey(m.shallow, 0.66, 0.62), deep: grey(m.deep, 0.62, 0.6), sunPower: m.sunPower * (1 - 0.34 * amount) };
+}
