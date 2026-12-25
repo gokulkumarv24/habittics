@@ -59,7 +59,10 @@ export function Player({ color, stage, radius, grid, interactables, reducedMotio
       if (moving) {
         const stride = Math.floor((s.walk * 11) / Math.PI);
         s.walk += FIXED_STEP;
-        if (Math.floor((s.walk * 11) / Math.PI) !== stride) soundscape.step(); // each landing
+        if (Math.floor((s.walk * 11) / Math.PI) !== stride) {
+          soundscape.step(); // each landing
+          live.footprints.push({ x: s.x, z: s.z, yaw: s.yaw, side: stride % 2 ? 1 : -1, t0: performance.now() });
+        }
       }
     }
 
@@ -73,7 +76,13 @@ export function Player({ color, stage, radius, grid, interactables, reducedMotio
       root.current.position.set(x, Math.max(0.05, islandHeight(x, z, radius)), z);
       root.current.rotation.y = s.yaw;
     }
-    if (body.current) body.current.position.y = moving && !reducedMotion ? Math.abs(Math.sin(s.walk * 11)) * 0.16 : 0;
+    if (body.current) {
+      const hop = moving && !reducedMotion ? Math.abs(Math.sin(s.walk * 11)) : 0;
+      const k = moving && !reducedMotion ? (hop - 0.5) * 0.12 : 0; // squash and stretch
+      body.current.position.y = hop * 0.16;
+      body.current.rotation.z = moving && !reducedMotion ? Math.sin(s.walk * 11) * 0.09 : 0;
+      body.current.scale.set(0.5 * (1 - k / 2), 0.5 * (1 + k), 0.5 * (1 - k / 2));
+    }
     live.player.x = x;
     live.player.z = z;
     live.player.yaw = s.yaw;

@@ -1,13 +1,14 @@
 "use client";
 
-import { memo, useLayoutEffect, useMemo, useRef } from "react";
+import { memo, useLayoutEffect, useRef } from "react";
 import * as THREE from "three";
 import { geo, mat } from "../engine/assets";
+import { foliageMaterial } from "../engine/wind";
 import { ground } from "./landmarks";
+import { pineModel } from "./plant-models";
 
 /** Tiers of a pine: height of the cone's centre, radius, cone height. */
 const TIERS = [[0.62, 0.42, 0.6], [0.98, 0.33, 0.52], [1.3, 0.22, 0.46]] as const;
-const WHITE = "#ffffff";
 
 /**
  * One pine at a given growth (0 = just planted, 1 = full grown). Used for the
@@ -28,40 +29,26 @@ export function PineTree({ growth, color = "#2f8f4e" }: { growth: number; color?
   );
 }
 
-/** The focus grove: every pine is 25 focused minutes. Two draw calls in total. */
-export const Grove = memo(function Grove({ spots, radius, color }: { spots: [number, number][]; radius: number; color: string }) {
-  const trunks = useRef<THREE.InstancedMesh>(null);
-  const cones = useRef<THREE.InstancedMesh>(null);
-  const tint = useMemo(() => new THREE.Color(color), [color]);
+/** The focus grove: every pine is 25 focused minutes. One draw call in total. */
+export const Grove = memo(function Grove({ spots, radius, color, snow }: { spots: [number, number][]; radius: number; color: string; snow: number }) {
+  const mesh = useRef<THREE.InstancedMesh>(null);
+  const shape = pineModel(color, snow);
   useLayoutEffect(() => {
-    if (!trunks.current || !cones.current) return;
+    if (!mesh.current) return;
     const o = new THREE.Object3D();
     const c = new THREE.Color();
     spots.forEach(([x, z], i) => {
-      const y = ground(x, z, radius);
-      const s = 0.85 + ((i * 37) % 10) * 0.035; // small natural variation
+      const s = 0.85 + ((i * 37) % 10) * 0.04; // small natural variation
       o.rotation.set(0, i * 1.7, 0);
-      o.position.set(x, y + 0.35 * s, z);
-      o.scale.set(0.08 * s, 0.7 * s, 0.08 * s);
+      o.position.set(x, ground(x, z, radius), z);
+      o.scale.set(s, s * (0.95 + ((i * 13) % 7) * 0.03), s);
       o.updateMatrix();
-      trunks.current!.setMatrixAt(i, o.matrix);
-      TIERS.forEach(([ty, r, h], t) => {
-        o.position.set(x, y + ty * s, z);
-        o.scale.set(r * s, h * s, r * s);
-        o.updateMatrix();
-        cones.current!.setMatrixAt(i * 3 + t, o.matrix);
-        cones.current!.setColorAt(i * 3 + t, c.copy(tint).offsetHSL(0, 0, (t - 1) * 0.03 + ((i % 5) - 2) * 0.012));
-      });
+      mesh.current!.setMatrixAt(i, o.matrix);
+      mesh.current!.setColorAt(i, c.setScalar(0.93 + ((i * 29) % 9) * 0.018));
     });
-    trunks.current.instanceMatrix.needsUpdate = true;
-    cones.current.instanceMatrix.needsUpdate = true;
-    if (cones.current.instanceColor) cones.current.instanceColor.needsUpdate = true;
-  }, [spots, radius, tint]);
+    mesh.current.instanceMatrix.needsUpdate = true;
+    if (mesh.current.instanceColor) mesh.current.instanceColor.needsUpdate = true;
+  }, [spots, radius, shape]);
   if (!spots.length) return null;
-  return (
-    <>
-      <instancedMesh key={`t${spots.length}`} ref={trunks} args={[geo.taper(6), mat("#7a5230"), spots.length]} castShadow frustumCulled={false} />
-      <instancedMesh key={`c${spots.length}`} ref={cones} args={[geo.cone(8), mat(WHITE), spots.length * 3]} castShadow frustumCulled={false} />
-    </>
-  );
+  return <instancedMesh key={`${spots.length}${shape.uuid}`} ref={mesh} args={[shape, foliageMaterial(), spots.length]} castShadow frustumCulled={false} />;
 });

@@ -2,19 +2,19 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
-import { Canvas } from "@react-three/fiber";
-import type { ThreeEvent } from "@react-three/fiber";
-import { PerformanceMonitor } from "@react-three/drei";
+import { Canvas, useThree, type ThreeEvent } from "@react-three/fiber";
 import { cn } from "@/lib/utils";
 import { localDateKey } from "@/lib/dates";
 import { getSpecies } from "@/lib/garden";
 import { grovePositions, habitPositions, islandHeight, islandRadiusFor, skyFor, unlockedDecorations } from "@/lib/island";
 import { canPlace, getDecor, type DecorItem, type PlacedItem } from "@/lib/island-decor";
+import { moodFor } from "@/lib/island-mood";
 import { SEASON_LOOK, SEASONS, seasonOf, type Season } from "@/lib/season";
-import { initialQuality, QUALITY, type Quality } from "./engine/quality";
+import { Governor, Ticker } from "./engine/governor";
+import { detectQuality, QUALITY, QUALITY_KEY, recall, remember, TIERS, type Quality, type QualityChoice } from "./engine/quality";
 import { Crystal, Plant3D } from "./entities/plants";
 import { Companion, type CrewMember } from "./entities/creature";
-import { DECOR_PARTS, PartBatch, RARE_FLOWERS, type Placement } from "./entities/parts";
+import { DECOR_PARTS, PartBatch, PoppingBatch, RARE_FLOWERS, type Placement } from "./entities/parts";
 import { SharedBuilds, type IslandBuild } from "./entities/shared-builds";
 import { geo, mat } from "./engine/assets";
 import { Dock, ground, lanternSpots, Lanterns, Lighthouse, lighthouseSpot, Monuments, monumentSpots, Rainbow, Windmill, windmillSpot } from "./entities/landmarks";
@@ -22,13 +22,17 @@ import { Grove, PineTree } from "./entities/pines";
 import { useGame } from "./store";
 import { CameraRig } from "./systems/camera-rig";
 import { resolveCollisions, SpatialGrid, type Circle } from "./systems/colliders";
+import { Glow } from "./systems/glow";
 import { useKeyboardInput } from "./systems/input";
 import { Player } from "./systems/player";
 import { useSoundscape } from "./systems/soundscape";
 import { SplashPool } from "./systems/splash-pool";
-import { Clouds, Fireflies, Ocean, Rain, SkyDome, Terrain } from "./world/environment";
+import { Butterflies, Fireflies, Footprints, JumpingFish } from "./world/life";
 import { Lighting } from "./world/lighting";
+import { Sea } from "./world/sea";
 import { SeasonParticles } from "./world/season-particles";
+import { Clouds, SkyDome } from "./world/sky";
+import { Terrain } from "./world/terrain";
 import { Vegetation } from "./world/vegetation";
 
 export const WEATHER_LABEL = { sunny: "Sunny", partly: "Partly sunny", cloudy: "Overcast", rainy: "Stormy", fresh: "Fresh soil" } as const;
@@ -75,6 +79,10 @@ export interface StageControls {
   onSound: () => void;
   season: SeasonChoice;
   onSeason: (s: SeasonChoice) => void;
+  quality: QualityChoice;
+  /** The tier in use right now */
+  tier: Quality;
+  onQuality: (q: QualityChoice) => void;
   activeId: string | null;
   getCanvas: () => HTMLCanvasElement | null;
 }
@@ -123,8 +131,13 @@ export function IslandStage({ view, edit, locked = false, onInteract, children }
   const reducedMotion = useMedia("(prefers-reduced-motion: reduce)");
   const visible = useDocumentFlag("visibilitychange", () => document.visibilityState === "visible");
   const fullscreen = useDocumentFlag("fullscreenchange", () => !!document.fullscreenElement);
-  const [quality, setQuality] = useState<Quality>(initialQuality);
-  const q = QUALITY[quality];
+  const [quality, setQuality] = useState<QualityChoice>(() => TIERS.find((t) => t === localStorage.getItem(QUALITY_KEY)) ?? "auto");
+  const [learned] = useState(recall);
+  const [device] = useState(() => learned?.tier ?? detectQuality());
+  const [autoTier, setAutoTier] = useState<Quality>(device);
+  const tier = quality === "auto" ? autoTier : quality;
+  const q = QUALITY[tier];
+  const [smoothEdges] = useState(tier !== "low"); // fixed once the canvas exists
 
   const mode = useGame((s) => s.mode);
   const selectedId = useGame((s) => s.selectedId);
@@ -139,6 +152,7 @@ export function IslandStage({ view, edit, locked = false, onInteract, children }
   const hours = useHours();
   const sky = useMemo(() => skyFor(hours), [hours]);
   const night = sky.phase === "night";
+  const moon: [number, number, number] = useMemo(() => (night ? [10, 18, 10] : sky.sun), [night, sky]);
   const radius = islandRadiusFor(level);
   const has = useMemo(() => new Set(unlockedDecorations(level)), [level]);
 
@@ -148,6 +162,7 @@ export function IslandStage({ view, edit, locked = false, onInteract, children }
   });
   const season = choice === "auto" ? seasonOf(view.dayKey ?? localDateKey()) : choice;
   const look = SEASON_LOOK[season];
+  const mood = useMemo(() => moodFor(hours, season), [hours, season]);
   const stormy = weather === "rainy";
   const raining = stormy && season !== "winter"; // in winter a storm is heavy snow
   const [sound, toggleSound] = useSoundscape({ rain: raining, night, winter: season === "winter" });
@@ -199,6 +214,8 @@ export function IslandStage({ view, edit, locked = false, onInteract, children }
     [flowers, radius, avoid]
   );
   // Grass stays out from under plants and decorations
+  const growingAt = plots.map((p, i) => (p.hidden ? "" : i)).join();
+  const paths = useMemo(() => spots.filter((_, i) => growingAt.split(",")[i] !== ""), [spots, growingAt]);
   const bare = useMemo(() => [...spots, ...placed.map((p): [number, number] => [p.x, p.z])], [spots, placed]);
 
   const crew: CrewMember[] = useMemo(() => {
@@ -213,7 +230,7 @@ export function IslandStage({ view, edit, locked = false, onInteract, children }
     edit.onGround({ x: x / radius, z: z / radius }, (d, ignore) => canPlace(d, x, z, islandHeight(x, z, radius), fixed, placed.filter((_, i) => i !== ignore)));
   };
   const picked = edit && edit.selected !== null ? placed[edit.selected] : undefined;
-  const pineColor = mix("#2f8f4e", look.leafTint, season === "winter" ? 0.45 : 0);
+  const pineColor = mix("#2f8f4e", look.leafTint, season === "winter" ? 0.4 : 0);
 
   const activeIndex = plots.findIndex((p) => p.id === activeId);
   // Anything that changes a shadow-casting shape
@@ -227,23 +244,27 @@ export function IslandStage({ view, edit, locked = false, onInteract, children }
         dpr={q.dpr}
         frameloop={visible ? "always" : "never"}
         camera={{ position: [0, 14, 21], fov: 45, near: 0.1, far: 300 }}
-        gl={{ antialias: q.antialias, powerPreference: "high-performance" }}
+        gl={{ antialias: smoothEdges, powerPreference: "high-performance" }}
+        onCreated={({ gl }) => void (gl.toneMapping = THREE.NeutralToneMapping)}
         onPointerMissed={() => select(null)}
         aria-hidden="true"
       >
-        <PerformanceMonitor onDecline={() => setQuality("low")} />
-        <fog attach="fog" args={[sky.fog, 35, 110]} />
-        <SkyDome phase={sky.phase} sun={sky.sun} />
-        <Lighting sky={sky} shadowMapSize={q.shadowMap} signature={shadowKey} />
+        <Ticker still={reducedMotion} />
+        <Governor tier={tier} auto={quality === "auto"} ceiling={touch ? "medium" : learned?.ceiling ?? "high"} onTier={(t) => (remember(tier, t), setAutoTier(t))} />
+        <fog attach="fog" args={[mood.horizon, 45, 150]} />
+        <SkyDome mood={mood} sun={moon} night={night} still={reducedMotion} />
+        <Lighting mood={mood} sun={moon} shadowMapSize={q.shadowMap} signature={`${shadowKey}|${season}`} />
         <group onClick={edit ? tapGround : undefined}>
-          <Terrain radius={radius} look={look} />
+          <Terrain radius={radius} look={look} spots={paths} />
         </group>
-        <Ocean night={night} />
-        <Vegetation radius={radius} avoid={bare} grassCount={season === "winter" ? Math.round(q.grass * 0.35) : q.grass} flowerCount={Math.round(q.flowers * look.flowers)} blade={look.blade} reducedMotion={reducedMotion} />
+        <Sea radius={radius} mood={mood} sun={moon} />
+        <Vegetation radius={radius} avoid={bare} paths={paths} season={season} look={look} grassCount={season === "winter" ? Math.round(q.grass * 0.3) : q.grass} flowerCount={Math.round(q.flowers * look.flowers)} detail={q.detail} />
         <Clouds weather={weather} reducedMotion={reducedMotion} />
-        <Rain active={raining} reducedMotion={reducedMotion} />
-        <SeasonParticles key={season} season={season} heavy={stormy && season === "winter"} reducedMotion={reducedMotion} />
-        <Fireflies radius={radius} active={night && season !== "winter"} reducedMotion={reducedMotion} />
+        <Weathering season={season} heavy={stormy && season === "winter"} raining={raining} night={night} detail={q.detail} reducedMotion={reducedMotion} />
+        {night && season !== "winter" && <Fireflies radius={radius} reducedMotion={reducedMotion} />}
+        {!night && !stormy && !reducedMotion && season !== "winter" && <Butterflies spots={paths} radius={radius} count={season === "autumn" ? 3 : 6} />}
+        {!reducedMotion && <JumpingFish radius={radius} />}
+        {mode === "explore" && <Footprints radius={radius} snow={season === "winter"} />}
 
         {plots.map((p, i) => {
           if (p.hidden) return null;
@@ -261,17 +282,19 @@ export function IslandStage({ view, edit, locked = false, onInteract, children }
               wilted={p.stage === 0 && p.status !== "done"}
               thirsty={p.due && p.status === "none"}
               resting={p.status === "skipped"}
+              watered={p.status === "done"}
+              snow={look.snow}
             />
           );
         })}
 
-        <Grove spots={planted} radius={radius} color={pineColor} />
+        <Grove spots={planted} radius={radius} color={pineColor} snow={look.snow} />
         {growing !== null && nursery && (
           <group position={[nursery[0], ground(nursery[0], nursery[1], radius), nursery[1]]}>
             <PineTree growth={growing} color={pineColor} />
           </group>
         )}
-        <PartBatch placements={props} onPick={edit?.onItem} />
+        <PoppingBatch placements={props} onPick={edit?.onItem} />
         <PartBatch placements={rare} />
         <SharedBuilds builds={builds} radius={radius} reducedMotion={reducedMotion} />
         {picked && <mesh geometry={geo.ring()} material={mat("#fde047", { basic: true, opacity: 0.95 })} position={[picked.x, ground(picked.x, picked.z, radius) + 0.14, picked.z]} scale={picked.r * 1.7 + 0.2} />}
@@ -285,6 +308,7 @@ export function IslandStage({ view, edit, locked = false, onInteract, children }
         {crew.map((c, i) => <Companion key={c.id} who={c} index={i} radius={radius} grid={obstacleGrid} night={night} speech={speech && speech.n % crew.length === i ? speech.text : null} reducedMotion={reducedMotion} />)}
         {mode === "explore" && <Player color={me.color} stage={me.stage} radius={radius} grid={obstacleGrid} interactables={interactables} reducedMotion={reducedMotion} onInteract={onInteract} />}
         <SplashPool reducedMotion={reducedMotion} />
+        {q.glow && <Glow night={night || sky.phase === "dusk"} soft={mode === "overview"} />}
         <CameraRig radius={radius} focus={mode === "overview" && activeIndex >= 0 ? positions[activeIndex] : null} reducedMotion={reducedMotion} />
       </Canvas>
 
@@ -299,11 +323,25 @@ export function IslandStage({ view, edit, locked = false, onInteract, children }
           localStorage.setItem(SEASON_KEY, s);
           setChoice(s);
         },
+        quality,
+        tier,
+        onQuality: (v) => {
+          if (v === "auto") localStorage.removeItem(QUALITY_KEY);
+          else localStorage.setItem(QUALITY_KEY, v);
+          setAutoTier(device);
+          setQuality(v);
+        },
         activeId,
         getCanvas: () => wrapper.current?.querySelector("canvas") ?? null,
       })}
     </div>
   );
+}
+
+/** Flakes are sized in pixels, so they need the canvas height. */
+function Weathering(p: Omit<React.ComponentProps<typeof SeasonParticles>, "px">) {
+  const height = useThree((s) => s.size.height * s.viewport.dpr);
+  return <SeasonParticles {...p} px={height * 1.2} />;
 }
 
 /** Where a plot stands, for effects triggered outside the canvas. */

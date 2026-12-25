@@ -2,28 +2,25 @@
 
 import { useEffect, useRef } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
-import type { skyFor } from "@/lib/island";
-
-type SkyState = ReturnType<typeof skyFor>;
+import type { Mood } from "@/lib/island-mood";
 
 /**
- * Sun, sky fill and optimised shadows. The shadow map is only re-rendered for
- * a moment after something that casts shadows changes (`signature`), not every
- * frame — the plants barely move, so per-frame shadows would be wasted GPU work.
- * Moving things (characters, player) use cheap blob shadows instead.
+ * Warm sun, cool fill (which is what turns shadows blue) and light bounced off
+ * the ground. The shadow map is only redrawn for a moment after something that
+ * casts shadows changes (`signature`), not every frame. Moving things use cheap
+ * blob shadows instead.
  */
-export function Lighting({ sky, shadowMapSize, signature }: { sky: SkyState; shadowMapSize: number; signature: string }) {
+export function Lighting({ mood, sun, shadowMapSize, signature }: { mood: Mood; sun: [number, number, number]; shadowMapSize: number; signature: string }) {
   const gl = useThree((s) => s.gl);
   const refreshUntil = useRef(0);
-  const night = sky.phase === "night";
 
   useEffect(() => {
     gl.shadowMap.autoUpdate = false;
-    refreshUntil.current = performance.now() + 1500; // let new meshes mount & grow in
+    refreshUntil.current = performance.now() + 3000; // let new models mount and spring open
     return () => {
       gl.shadowMap.autoUpdate = true;
     };
-  }, [gl, signature, sky.phase, shadowMapSize]);
+  }, [gl, signature, sun, shadowMapSize]);
 
   useFrame(() => {
     if (performance.now() < refreshUntil.current) gl.shadowMap.needsUpdate = true;
@@ -31,20 +28,23 @@ export function Lighting({ sky, shadowMapSize, signature }: { sky: SkyState; sha
 
   return (
     <>
-      <ambientLight intensity={sky.ambient} color={night ? "#93a5cf" : "#ffffff"} />
-      <hemisphereLight args={[night ? "#7c93c9" : "#e0f2fe", night ? "#1e3a5f" : "#3f6212", night ? 0.9 : 0.45]} />
+      <hemisphereLight args={[mood.fill, mood.bounce, mood.fillPower]} />
       <directionalLight
-        position={sky.sun[1] > 0 ? sky.sun : [10, 18, 10]}
-        intensity={sky.sunIntensity}
-        color={sky.phase === "dawn" || sky.phase === "dusk" ? "#ffd1a1" : night ? "#9db4ff" : "#ffffff"}
+        key={shadowMapSize}
+        // Never lower than this, or shadows would stretch across the whole island
+        position={sun[1] > 0 ? [sun[0], Math.max(sun[1], 9), sun[2]] : [10, 18, 10]}
+        intensity={mood.sunPower}
+        color={mood.sun}
         castShadow
         shadow-mapSize={[shadowMapSize, shadowMapSize]}
-        shadow-camera-left={-20}
-        shadow-camera-right={20}
-        shadow-camera-top={20}
-        shadow-camera-bottom={-20}
+        shadow-camera-left={-19}
+        shadow-camera-right={19}
+        shadow-camera-top={19}
+        shadow-camera-bottom={-19}
         shadow-camera-far={80}
-        shadow-bias={-0.0006}
+        shadow-bias={-0.0004}
+        shadow-normalBias={0.03}
+        shadow-radius={3}
       />
     </>
   );

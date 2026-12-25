@@ -77,19 +77,44 @@ characters or focus time, and visitors cannot water anything.
 
 World rules without any 3D code live in `src/lib/island.ts` and are unit-tested.
 
+## Graphics quality
+
+`engine/quality.ts` has three tiers (resolution, shadows, grass, small details, glow).
+Players choose one in the island settings, or leave it on Automatic: `Governor`
+measures the typical frame time every 3 seconds, steps down when it stays slow and
+up after a steady stretch, and remembers for 14 days if High was too heavy. Touch
+devices never go above Medium on Automatic; only High has glow and soft focus.
+
+| Look | Where |
+|---|---|
+| Light and sky colours by hour and season | `src/lib/island-mood.ts` |
+| Sea: depth, foam, glitter | `world/sea.tsx` |
+| Ground, worn paths | `world/terrain.tsx` |
+| Grass, flowers, seasonal litter | `world/vegetation.tsx` |
+| Plant shapes per species and stage | `entities/plant-models.ts` |
+| Butterflies, fish, footprints, fireflies | `world/life.tsx` |
+| Glow | `systems/glow.tsx` |
+
+Never put `backdrop-blur` over the canvas: the browser redoes it every frame, which
+cost more than drawing the island (38 against 54 fps).
+
+Measured on a basic laptop chip (Intel UHD), frame rate unlocked: about 100 fps on
+Medium with 35 draw calls. It was 103 draw calls before models were merged.
+
 ## Performance techniques
 
 | Technique | Where | Why |
 |---|---|---|
 | Prop batching | `entities/parts.tsx` | All decorations share about 30 draw calls |
+| Merged models | `engine/merge.ts` | A detailed plant or creature is one draw call, colours baked in |
 | Instancing | `vegetation.tsx` | About 1,800 grass blades in one draw call |
-| GPU animation | sea and grass shaders | No per-blade work on the CPU |
+| GPU animation | sea, wind, snow, rain and leaves | No per-blade work on the CPU |
 | Shared assets | `assets.ts` | Plants reuse a few geometries |
 | Object pool | `splash-pool.tsx` | Splash particles are recycled, never re-created |
 | Frozen shadows | `lighting.tsx` | Redrawn only when the scene changes; moving things use blob shadows |
 | Fixed step + interpolation | `loop.ts`, `player.tsx` | Same speed on 60 Hz and 144 Hz screens |
 | Spatial grid | `colliders.ts` | The player only checks nearby objects |
-| Quality tiers | `quality.ts` | Phones start low; any device drops if frames slow down |
+| Quality tiers | `quality.ts` | Three tiers that follow the measured frame rate |
 | Pause when hidden | `island-game.tsx` | No battery use in a background tab |
 
 ## Deliberately not used

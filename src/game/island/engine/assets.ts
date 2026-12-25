@@ -9,7 +9,7 @@ import * as THREE from "three";
 const geometries = new Map<string, THREE.BufferGeometry>();
 const materials = new Map<string, THREE.Material>();
 
-function cached<T extends THREE.BufferGeometry>(key: string, make: () => T): T {
+export function cached<T extends THREE.BufferGeometry>(key: string, make: () => T): T {
   let g = geometries.get(key) as T | undefined;
   if (!g) {
     g = make();

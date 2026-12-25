@@ -1,0 +1,58 @@
+import { describe, expect, it } from "vitest";
+import { SEASONS } from "@/lib/season";
+import { mixHex, moodFor } from "@/lib/island-mood";
+import { govern, governorStart, startingQuality, typicalFps, type GovernorState } from "./quality";
+
+const run = (s: GovernorState, fps: number, windows: number) => {
+  for (let i = 0; i < windows; i++) s = govern(s, fps);
+  return s;
+};
+
+describe("quality governor", () => {
+  it("starts phones carefully", () => {
+    expect(startingQuality({ coarse: true, memory: 4, cores: 8 })).toBe("low");
+    expect(startingQuality({ coarse: true, memory: 8, cores: 8 })).toBe("medium");
+    expect(startingQuality({ coarse: false, memory: 8, cores: 12 })).toBe("medium");
+  });
+  it("ignores a single hiccup, drops when it stays slow, and climbs back", () => {
+    let s = run(governorStart("medium"), 38, 2);
+    expect(run(s, 60, 1).tier).toBe("medium");
+    s = run(governorStart("medium"), 38, 3);
+    expect(s.tier).toBe("low");
+    expect(run(governorStart("high"), 20, 1).tier).toBe("medium");
+    expect(run(s, 60, 4).tier).toBe("low");
+    expect(run(s, 60, 16).tier).toBe("medium");
+  });
+  it("gives up on a tier that failed twice, so it never flickers", () => {
+    let s = governorStart("medium");
+    s = run(run(run(s, 38, 3), 60, 16), 38, 3);
+    expect(s.tier).toBe("low");
+    expect(run(s, 60, 500).tier).toBe("low");
+  });
+  it("measures the typical frame, not the hiccups", () => {
+    const smooth = Array(170).fill(1 / 60);
+    expect(typicalFps([...smooth, 0.4, 0.4, 0.4, 0.3])).toBeCloseTo(60);
+    expect(typicalFps(Array(90).fill(1 / 30))).toBeCloseTo(30);
+  });
+  it("respects the ceiling", () => {
+    let s = governorStart("medium");
+    for (let i = 0; i < 50; i++) s = govern(s, 120, "medium");
+    expect(s.tier).toBe("medium");
+  });
+});
+
+describe("mood of the day", () => {
+  const light = (c: string) => [1, 3, 5].reduce((s, i) => s + parseInt(c.slice(i, i + 2), 16), 0);
+  it("is always a valid colour and changes smoothly", () => {
+    for (const season of SEASONS)
+      for (let h = 0; h < 24; h += 0.25) {
+        const a = moodFor(h, season), b = moodFor(h + 0.1, season);
+        for (const v of [a.top, a.horizon, a.sun, a.fill, a.deep]) expect(v).toMatch(/^#[0-9a-f]{6}$/);
+        expect(Math.abs(light(a.horizon) - light(b.horizon))).toBeLessThan(90);
+      }
+  });
+  it("is bright by day and dark by night", () => {
+    expect(light(moodFor(12, "summer").top)).toBeGreaterThan(light(moodFor(1, "summer").top) * 3);
+    expect(mixHex("#000000", "#ffffff", 0.5)).toBe("#808080");
+  });
+});

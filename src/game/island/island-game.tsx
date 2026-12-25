@@ -14,7 +14,7 @@ import { celebrate } from "@/lib/celebrate";
 import { weatherFor } from "@/components/dashboard/garden-weather";
 import { remainingNow, useFocusStore } from "@/components/focus/focus-store";
 import { statusOf, useHabitActions, type HabitListItem, type LogStatus } from "@/hooks/use-habit-actions";
-import { IslandLoading } from "./ui/loading";
+import { IslandError, IslandLoading } from "./ui/loading";
 import { IslandStage, plotPosition, WEATHER_LABEL, type IslandView } from "./island-stage";
 import { emitSplash, speak, useGame } from "./store";
 import { DecorateBar } from "./ui/decorate-bar";
@@ -107,16 +107,19 @@ function useDecorating(saved: PlacedItem[], today: string) {
 /** Your own island: real habits in, real habit logs out. */
 export default function IslandGame() {
   const today = localDateKey();
-  const { data: habitData } = trpc.habit.getAll.useQuery({ dateKey: today });
-  const { data: week } = trpc.analytics.getWeeklyStats.useQuery({ dateKey: today });
-  const { data: garden } = trpc.garden.stats.useQuery();
-  const { data: doneGoals } = trpc.goal.getAll.useQuery({ status: "COMPLETED" });
-  const { data: characters } = trpc.character.overview.useQuery();
+  const habitsQ = trpc.habit.getAll.useQuery({ dateKey: today });
+  const weekQ = trpc.analytics.getWeeklyStats.useQuery({ dateKey: today });
+  const gardenQ = trpc.garden.stats.useQuery();
+  const goalsQ = trpc.goal.getAll.useQuery({ status: "COMPLETED" });
+  const charactersQ = trpc.character.overview.useQuery();
+  const habitData = habitsQ.data, week = weekQ.data, garden = gardenQ.data, doneGoals = goalsQ.data, characters = charactersQ.data;
+  // Anything the island can't be drawn without that failed to load
+  const stuck = [habitsQ, weekQ, gardenQ, goalsQ, charactersQ].filter((q) => q.isError && !q.data);
   const { data: island, isError: islandFailed } = trpc.island.overview.useQuery({ dateKey: today, tz: TZ() });
   const [lapse, setLapse] = useState<number | null>(null);
   const history = trpc.island.history.useQuery({ dateKey: today, tz: TZ() }, { enabled: false });
   const deco = useDecorating(island?.decor ?? NO_DECOR, today);
-  const { setStatus } = useHabitActions();
+  const { setStatus, refresh } = useHabitActions();
   const growing = useFocusGrowth();
 
   const habits = habitData ?? NO_HABITS;
@@ -174,17 +177,17 @@ export default function IslandGame() {
   }, [ready, calm]);
 
   const act = useCallback(
-    async (h: HabitListItem, s: LogStatus) => {
+    async (h: HabitListItem, s: LogStatus, batch = false) => {
       const i = habits.findIndex((x) => x.id === h.id);
       if (s === "done" && i >= 0) emitSplash(...plotPosition(i, habits.length, level));
       if (s === "done") speak(thirsty.length === 1 && thirsty[0].id === h.id ? "allDone" : "watered");
-      await setStatus(h, s);
+      await setStatus(h, s, batch ? { refresh: false } : {});
     },
     [habits, level, setStatus, thirsty]
   );
 
   // Draw once, at the right size: level and pines decide the whole layout
-  if (!ready) return <IslandLoading />;
+  if (!ready) return stuck.length ? <IslandError onRetry={() => stuck.forEach((q) => void q.refetch())} /> : <IslandLoading />;
 
   const frames = history.data ?? [];
   const playLapse = async () => {
@@ -253,9 +256,11 @@ export default function IslandGame() {
           weather={WEATHER_LABEL[view.weather]}
           habit={habits.find((h) => h.id === controls.activeId) ?? null}
           onWaterAll={async () => {
-            for (const h of thirsty) await act(h, "done");
+            // Save one after another, then reload everything once
+            for (const h of thirsty) await act(h, "done", true);
+            refresh();
           }}
-          onSet={act}
+          onSet={(h, s) => act(h, s)}
           quest={island?.quest ?? null}
           builds={island?.builds ?? []}
           onDecorate={island ? deco.open : null}

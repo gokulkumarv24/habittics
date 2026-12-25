@@ -23,6 +23,8 @@ interface GameState {
   selectedId: string | null;
   nearbyId: string | null;
   /** What a creature is saying; `n` picks who says it */
+  /** Measured frame rate, refreshed every few seconds */
+  fps: number | null;
   speech: { text: string; n: number } | null;
   setMode: (m: CameraMode) => void;
   select: (id: string | null) => void;
@@ -33,6 +35,7 @@ interface GameState {
     player: { x: number; z: number; yaw: number };
     splashes: Splash[];
     interactRequested: boolean;
+    footprints: { x: number; z: number; yaw: number; side: 1 | -1; t0: number }[];
     cheeredAt: number; // creatures jump for a moment after this
   };
 }
@@ -41,11 +44,12 @@ export const useGame = create<GameState>()((set) => ({
   mode: "overview",
   selectedId: null,
   nearbyId: null,
+  fps: null,
   speech: null,
   setMode: (mode) => set({ mode }),
   select: (selectedId) => set({ selectedId }),
   setNearby: (nearbyId) => set((s) => (s.nearbyId === nearbyId ? s : { nearbyId })),
-  live: { move: { x: 0, z: 0 }, player: { x: 0, z: 2, yaw: 0 }, splashes: [], interactRequested: false, cheeredAt: -1e9 },
+  live: { move: { x: 0, z: 0 }, player: { x: 0, z: 2, yaw: 0 }, splashes: [], interactRequested: false, footprints: [], cheeredAt: -1e9 },
 }));
 
 /** Queue a water splash (rendered by the pooled particle system). */

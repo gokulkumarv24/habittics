@@ -117,7 +117,7 @@ export function skyFor(hours: number) {
   const elevation = Math.sin(angle);
   return {
     phase,
-    sun: [Math.cos(angle) * 30, Math.max(-5, elevation * 30), -12] as [number, number, number],
+    sun: [Math.cos(angle) * 30, Math.max(-5, elevation * 30), 13] as [number, number, number],
     sunIntensity: phase === "night" ? 0.7 : phase === "day" ? 2.2 : 1.2,
     ambient: phase === "night" ? 1 : phase === "day" ? 0.7 : 0.55,
     fog: phase === "night" ? "#0b1324" : phase === "dawn" ? "#fde2c4" : phase === "dusk" ? "#f6c6a8" : "#cfe8f7",

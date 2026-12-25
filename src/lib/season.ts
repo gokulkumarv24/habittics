@@ -12,6 +12,10 @@ export interface SeasonLook {
   lush: string;
   hill: string;
   blade: string;
+  /** Trodden ground between the plants */
+  path: string;
+  /** Snow lying on plants and pines, 0-1 */
+  snow: number;
   /** Tint mixed into every plant's own leaf colour */
   leafTint: string;
   leafMix: number;
@@ -20,8 +24,8 @@ export interface SeasonLook {
 }
 
 export const SEASON_LOOK: Record<Season, SeasonLook> = {
-  spring: { grass: "#86d15f", lush: "#55b24a", hill: "#3c9646", blade: "#7ed35f", leafTint: "#a3e635", leafMix: 0.18, flowers: 1, particle: ["#f9a8d4", "#fbcfe8", "#ffffff"] },
-  summer: { grass: "#6cc04a", lush: "#3f9a3a", hill: "#2f7d3a", blade: "#5fb84c", leafTint: "#16a34a", leafMix: 0, flowers: 0.8, particle: null },
-  autumn: { grass: "#c2ab4a", lush: "#9a8a35", hill: "#7d6c2c", blade: "#cda645", leafTint: "#ea7317", leafMix: 0.62, flowers: 0.25, particle: ["#ea580c", "#f59e0b", "#b45309"] },
-  winter: { grass: "#eaf2f7", lush: "#dbe7ef", hill: "#c8d8e4", blade: "#b9cdb9", leafTint: "#e2eef5", leafMix: 0.42, flowers: 0, particle: ["#ffffff"] },
+  spring: { grass: "#86d15f", lush: "#55b24a", hill: "#3c9646", blade: "#7ed35f", path: "#c9b07c", snow: 0, leafTint: "#a3e635", leafMix: 0.18, flowers: 1, particle: ["#f9a8d4", "#fbcfe8", "#ffffff"] },
+  summer: { grass: "#6cc04a", lush: "#3f9a3a", hill: "#2f7d3a", blade: "#5fb84c", path: "#c7a96f", snow: 0, leafTint: "#16a34a", leafMix: 0, flowers: 0.8, particle: null },
+  autumn: { grass: "#c2ab4a", lush: "#9a8a35", hill: "#7d6c2c", blade: "#cda645", path: "#a98a58", snow: 0, leafTint: "#ea7317", leafMix: 0.62, flowers: 0.25, particle: ["#ea580c", "#f59e0b", "#b45309"] },
+  winter: { grass: "#eaf2f7", lush: "#dbe7ef", hill: "#c8d8e4", blade: "#c3d3c6", path: "#c3cfdc", snow: 0.9, leafTint: "#5f8f86", leafMix: 0.25, flowers: 0, particle: ["#ffffff"] },
 };

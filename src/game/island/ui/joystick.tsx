@@ -40,7 +40,7 @@ export function Joystick() {
       onPointerMove={(e) => active.current === e.pointerId && track(e)}
       onPointerUp={release}
       onPointerCancel={release}
-      className="pointer-events-auto w-28 h-28 rounded-full bg-black/20 border-2 border-white/40 backdrop-blur-sm flex items-center justify-center"
+      className="pointer-events-auto w-28 h-28 rounded-full bg-black/20 border-2 border-white/40 flex items-center justify-center"
       style={{ touchAction: "none" }}
     >
       <div ref={knob} className="w-12 h-12 rounded-full bg-white/85 shadow-lg pointer-events-none" />

@@ -1,11 +1,14 @@
 "use client";
 
-import { memo, useRef } from "react";
+import { memo, useMemo, useRef } from "react";
 import * as THREE from "three";
 import { useFrame } from "@react-three/fiber";
 import { islandHeight, ringPositions } from "@/lib/island";
 import { clampDelta } from "../engine/loop";
 import { geo, mat } from "../engine/assets";
+import { PartBatch, type Part, type Placement } from "./parts";
+
+type V3 = [number, number, number];
 
 export const ground = (x: number, z: number, radius: number) => Math.max(0.05, islandHeight(x, z, radius));
 
@@ -15,38 +18,49 @@ export const lanternSpots = (radius: number) => ringPositions(8, radius * 0.76, 
 export const windmillSpot = (radius: number): [number, number] => [-radius * 0.45, -radius * 0.6];
 export const lighthouseSpot = (radius: number): [number, number] => [-radius * 0.78, radius * 0.4];
 
+const box = (c: string, s: V3, p: V3): Part => ({ g: geo.box(), c, s, p });
+
 /** Completed goals: permanent monuments on the shore. */
 export const Monuments = memo(function Monuments({ goals, radius }: { goals: { id: string; color: string }[]; radius: number }) {
-  const spots = monumentSpots(goals.length, radius);
-  return goals.map((g, i) => {
-    const [x, z] = spots[i];
-    return (
-      <group key={g.id} position={[x, ground(x, z, radius), z]}>
-        <mesh geometry={geo.box()} material={mat("#cbd5e1")} scale={[0.6, 0.2, 0.6]} position-y={0.1} castShadow receiveShadow />
-        <mesh geometry={geo.taper(4)} material={mat("#e2e8f0")} scale={[0.18, 1.3, 0.18]} position-y={0.85} castShadow />
-        <mesh geometry={geo.cone(4)} material={mat("#fbbf24", { emissive: "#f59e0b", emissiveIntensity: 0.35, metalness: 0.6, roughness: 0.3 })} scale={[0.15, 0.25, 0.15]} position-y={1.62} />
-        <mesh geometry={geo.box()} material={mat(g.color)} scale={[0.36, 0.08, 0.62]} position-y={0.24} />
-      </group>
-    );
-  });
+  const placements = useMemo(
+    () =>
+      monumentSpots(goals.length, radius).map(([x, z], i): Placement => ({
+        x, y: ground(x, z, radius), z, rot: 0,
+        parts: [
+          box("#cbd5e1", [0.6, 0.2, 0.6], [0, 0.1, 0]),
+          { g: geo.taper(4), c: "#e2e8f0", s: [0.18, 1.3, 0.18], p: [0, 0.85, 0] },
+          { g: geo.cone(4), c: "#fbbf24", s: [0.15, 0.25, 0.15], p: [0, 1.62, 0], o: { emissive: "#f59e0b", emissiveIntensity: 0.6, metalness: 0.6, roughness: 0.3 } },
+          box(goals[i].color, [0.36, 0.08, 0.62], [0, 0.24, 0]),
+        ],
+      })),
+    [goals, radius]
+  );
+  return <PartBatch placements={placements} />;
 });
 
 export function Lanterns({ radius, lit }: { radius: number; lit: boolean }) {
-  return lanternSpots(radius).map(([x, z], i) => (
-    <group key={i} position={[x, ground(x, z, radius), z]}>
-      <mesh geometry={geo.cylinder(5)} material={mat("#3f3f46")} scale={[0.035, 0.8, 0.035]} position-y={0.4} castShadow />
-      <mesh geometry={geo.box()} material={mat("#fef3c7", { emissive: "#fbbf24", emissiveIntensity: lit ? 2.2 : 0.3 })} scale={[0.16, 0.18, 0.16]} position-y={0.87} />
-    </group>
-  ));
+  const placements = useMemo(
+    () =>
+      lanternSpots(radius).map(([x, z], i): Placement => ({
+        x, y: ground(x, z, radius), z, rot: i,
+        parts: [
+          { g: geo.cylinder(5), c: "#4b4038", s: [0.035, 0.8, 0.035], p: [0, 0.4, 0] },
+          { g: geo.box(), c: "#fef3c7", s: [0.16, 0.18, 0.16], p: [0, 0.87, 0], o: { emissive: "#fbbf24", emissiveIntensity: lit ? 3 : 0.3 } },
+          { g: geo.cone(4), c: "#4b4038", s: [0.16, 0.1, 0.16], p: [0, 1.01, 0] },
+        ],
+      })),
+    [radius, lit]
+  );
+  return <PartBatch placements={placements} />;
 }
 
+const PLANKS: Part[] = [
+  ...Array.from({ length: 8 }, (_, i) => box(i % 2 ? "#a16207" : "#b7791f", [0.38, 0.06, 1], [i * 0.42, 0, 0])),
+  ...[0.4, 1.6, 2.8].flatMap((x) => [-0.5, 0.5].map((z): Part => ({ g: geo.cylinder(8), c: "#713f12", s: [0.05, 0.9, 0.05], p: [x, -0.15, z] }))),
+];
 export function Dock({ radius }: { radius: number }) {
-  return (
-    <group position={[radius * 0.86, 0.16, radius * 0.28]} rotation-y={-0.32}>
-      {Array.from({ length: 8 }, (_, i) => <mesh key={i} geometry={geo.box()} material={mat("#a16207")} scale={[0.38, 0.06, 1]} position-x={i * 0.42} castShadow />)}
-      {[0.4, 1.6, 2.8].flatMap((x) => [-0.5, 0.5].map((z) => <mesh key={`${x}${z}`} geometry={geo.cylinder(5)} material={mat("#713f12")} scale={[0.05, 0.8, 0.05]} position={[x, -0.2, z]} />))}
-    </group>
-  );
+  const placements = useMemo(() => [{ parts: PLANKS, x: radius * 0.86, y: 0.16, z: radius * 0.28, rot: -0.32 }], [radius]);
+  return <PartBatch placements={placements} />;
 }
 
 export function Windmill({ radius, reducedMotion }: { radius: number; reducedMotion: boolean }) {

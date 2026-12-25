@@ -82,7 +82,7 @@ export function useHabitActions() {
     async (
       habit: Pick<HabitListItem, "id" | "title" | "logs">,
       status: LogStatus,
-      opts: { value?: number; silent?: boolean; previous?: LogStatus } = {}
+      opts: { value?: number; silent?: boolean; previous?: LogStatus; /** false while logging several in a row; call refresh() after */ refresh?: boolean } = {}
     ) => {
       const todayKey = localDateKey();
       const previous = opts.previous ?? statusOf(habit);
@@ -106,7 +106,7 @@ export function useHabitActions() {
           status,
           value: opts.value,
         });
-        invalidateAll();
+        if (opts.refresh !== false) invalidateAll();
 
         if (result.milestone) {
           void celebrate("big");
@@ -144,5 +144,5 @@ export function useHabitActions() {
     [patchCache, setLog, invalidateAll, queryClient, listKey]
   );
 
-  return { setStatus, isPending: setLog.isPending };
+  return { setStatus, refresh: invalidateAll, isPending: setLog.isPending };
 }

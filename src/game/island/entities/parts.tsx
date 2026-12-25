@@ -1,8 +1,8 @@
 "use client";
 
-import { memo, useLayoutEffect, useMemo, useRef } from "react";
+import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
-import type { ThreeEvent } from "@react-three/fiber";
+import { useFrame, type ThreeEvent } from "@react-three/fiber";
 import { geo, mat, type MatOpts } from "../engine/assets";
 
 type V3 = [number, number, number];
@@ -55,6 +55,45 @@ export const PartBatch = memo(function PartBatch({ placements, onPick }: { place
   }, [placements]);
   return groups.map(([key, e]) => <Instances key={`${key}${e.matrices.length}`} {...e} onPick={onPick} />);
 });
+
+/** Same, but the newest prop drops in with a little bounce (used while decorating). */
+export function PoppingBatch({ placements, onPick }: { placements: Placement[]; onPick?: (index: number) => void }) {
+  const count = useRef(placements.length);
+  const [fresh, setFresh] = useState(false);
+  useEffect(() => {
+    const grew = placements.length === count.current + 1;
+    count.current = placements.length;
+    if (!grew) return;
+    setFresh(true);
+    const id = setTimeout(() => setFresh(false), 700);
+    return () => clearTimeout(id);
+  }, [placements.length]);
+  const settled = useMemo(() => (fresh ? placements.slice(0, -1) : placements), [placements, fresh]);
+  const last = placements[placements.length - 1];
+  return (
+    <>
+      <PartBatch placements={settled} onPick={onPick} />
+      {fresh && last && <Pop key={placements.length} placement={last} />}
+    </>
+  );
+}
+
+function Pop({ placement }: { placement: Placement }) {
+  const root = useRef<THREE.Group>(null);
+  const t = useRef(0);
+  const own = useMemo(() => [{ ...placement, x: 0, y: 0, z: 0 }], [placement]);
+  useFrame((_, dt) => {
+    if (!root.current) return;
+    t.current = Math.min(1, t.current + dt / 0.6);
+    const k = t.current, s = 1 - Math.pow(2, -9 * k) * Math.cos(k * 11); // overshoots, then settles
+    root.current.scale.set(1 + (1 - s) * 0.35, Math.max(0.05, s), 1 + (1 - s) * 0.35);
+  });
+  return (
+    <group ref={root} position={[placement.x, placement.y, placement.z]}>
+      <PartBatch placements={own} />
+    </group>
+  );
+}
 
 function Instances({ g, m, matrices, owner, onPick }: { g: THREE.BufferGeometry; m: THREE.Material; matrices: THREE.Matrix4[]; owner: number[]; onPick?: (i: number) => void }) {
   const ref = useRef<THREE.InstancedMesh>(null);
