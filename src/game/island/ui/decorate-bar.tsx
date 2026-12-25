@@ -24,7 +24,7 @@ export function DecorateBar({ draft, tool, selected, metrics, saving, changed, o
   const item = selected !== null ? getDecor(draft[selected]?.item) : null;
   const btn = "h-10 px-3 rounded-xl text-xs font-semibold flex items-center gap-1.5";
   return (
-    <div className="pointer-events-none absolute inset-0 p-3 sm:p-4 flex flex-col justify-between">
+    <div className="pointer-events-none absolute inset-0 p-3 sm:p-4 flex flex-col justify-between pb-[calc(var(--dock)+env(safe-area-inset-bottom))] lg:pb-4">
       <div className="flex items-start justify-between gap-2">
         <div className={cn("pointer-events-auto rounded-2xl px-3.5 py-2.5", glass)}>
           <h1 className="text-sm font-bold">Decorate</h1>

@@ -102,7 +102,7 @@ export function TimeLapse({ keys, index, onIndex, getCanvas, onClose }: { keys: 
   };
   const btn = "h-10 px-3 rounded-xl text-xs font-semibold flex items-center gap-1.5 border bg-background hover:bg-muted disabled:opacity-60";
   return (
-    <div className="pointer-events-none absolute inset-0 p-3 sm:p-4 flex flex-col justify-between">
+    <div className="pointer-events-none absolute inset-0 p-3 sm:p-4 flex flex-col justify-between pb-[calc(var(--dock)+env(safe-area-inset-bottom))] lg:pb-4">
       <button type="button" onClick={onClose} className={cn("pointer-events-auto self-end h-10 px-3 rounded-xl text-xs font-semibold flex items-center gap-1.5", glass)}><X className="w-4 h-4" /> Close</button>
       <div className={cn("pointer-events-auto self-center w-full max-w-md rounded-2xl p-4", glass)}>
         <div className="flex items-baseline justify-between gap-2">

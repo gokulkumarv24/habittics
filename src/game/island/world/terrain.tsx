@@ -66,7 +66,7 @@ function splatMaterial() {
       .replace("#include <normal_fragment_maps>", /* glsl */ `
         #include <normal_fragment_maps>
         // Normal mapping: slopes from two scales, stronger on rock and paths
-        vec2 tilt = (fine.rg + near4.gr - 1.0) * dot(blend4, vec4(0.5, 0.65 - 0.3 * uSnow, 0.95, 1.5));
+        vec2 tilt = (fine.rg + near4.gr - 1.0) * dot(blend4, vec4(0.45, 0.42 - 0.15 * uSnow, 0.8, 1.3));
         normal = normalize(normal + (viewMatrix * vec4(tilt.x, 0.0, tilt.y, 0.0)).xyz);`)
       .replace("#include <emissivemap_fragment>", /* glsl */ `
         #include <emissivemap_fragment>

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useMemo } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
 import { useFrame, useThree } from "@react-three/fiber";
 import { FullScreenQuad } from "three/examples/jsm/postprocessing/Pass.js";
@@ -176,7 +176,7 @@ const GRADE: Record<Season, { warm: string; cool: string; saturation: number }> 
  * mapping comes last. Blurs read the picture's own mip levels instead of
  * running long blur chains, which is what keeps it affordable.
  */
-export function Film({ mood, season, night, soft, depth, samples, scale }: { scale: number; mood: Mood; season: Season; night: boolean; soft: boolean; depth: boolean; samples: number }) {
+export function Film({ mood, season, night, soft, depth, samples, scale, onUnsupported }: { scale: number; /** This device can't draw into the HDR picture */ onUnsupported: () => void; mood: Mood; season: Season; night: boolean; soft: boolean; depth: boolean; samples: number }) {
   const { gl, scene, camera, size, viewport } = useThree();
   const controls = useThree((s) => s.controls) as { target?: THREE.Vector3 } | null;
   const current = useGame((s) => s.renderScale) ?? scale;
@@ -196,7 +196,7 @@ export function Film({ mood, season, night, soft, depth, samples, scale }: { sca
       filmFragment,
       {
         uScene: { value: picture.texture }, uBright: { value: bright.texture }, uDepth: { value: picture.depthTexture }, uAo: { value: shade?.texture ?? null }, uTexel: { value: new THREE.Vector2() }, uGlowTexel: { value: new THREE.Vector2() },
-        uPlane: { value: new THREE.Vector2() }, uBloom: { value: 1 }, uFocus: { value: 25 }, uSoft: { value: 1 }, uTime: { value: 0 }, uSaturation: { value: 1 }, uContrast: { value: 1.16 }, uWarm: { value: new THREE.Color() }, uCool: { value: new THREE.Color() },
+        uPlane: { value: new THREE.Vector2() }, uBloom: { value: 1 }, uFocus: { value: 25 }, uSoft: { value: 1 }, uTime: { value: 0 }, uSaturation: { value: 1 }, uContrast: { value: 1.1 }, uWarm: { value: new THREE.Color() }, uCool: { value: new THREE.Color() },
       },
       depth ? { DEPTH: "" } : { LITE: "" }
     );
@@ -236,6 +236,7 @@ export function Film({ mood, season, night, soft, depth, samples, scale }: { sca
     fx.u.uBloom.value = night ? 1.25 : 0.7;
   }, [fx, mood, season, night]);
 
+  const checked = useRef(false);
   // A positive priority takes over drawing from React Three Fiber
   useFrame(({ clock }) => {
     const { near, far } = camera as THREE.PerspectiveCamera;
@@ -244,6 +245,15 @@ export function Film({ mood, season, night, soft, depth, samples, scale }: { sca
     fx.u.uSoft.value += ((soft ? 1 : 0) - fx.u.uSoft.value) * 0.08;
     if (controls?.target) fx.u.uFocus.value = camera.position.distanceTo(controls.target);
     gl.setRenderTarget(fx.picture);
+    if (!checked.current) {
+      checked.current = true;
+      const raw = gl.getContext();
+      if (raw.checkFramebufferStatus(raw.FRAMEBUFFER) !== raw.FRAMEBUFFER_COMPLETE) {
+        gl.setRenderTarget(null);
+        onUnsupported(); // simpler graphics beat a black screen
+        return;
+      }
+    }
     gl.clear();
     gl.render(scene, camera);
     if (fx.ao && fx.a) {

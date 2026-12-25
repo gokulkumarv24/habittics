@@ -11,7 +11,7 @@ import { canPlace, getDecor, type DecorItem, type PlacedItem } from "@/lib/islan
 import { moodFor } from "@/lib/island-mood";
 import { SEASON_LOOK, SEASONS, seasonOf, type Season } from "@/lib/season";
 import { Governor, Ticker } from "./engine/governor";
-import { detectQuality, QUALITY, QUALITY_KEY, recall, remember, TIERS, type Quality, type QualityChoice } from "./engine/quality";
+import { detectCeiling, detectQuality, QUALITY_KEY, settingsFor, recall, remember, TIERS, type Quality, type QualityChoice } from "./engine/quality";
 import { Crystal, Plant3D } from "./entities/plants";
 import { Companion, type CrewMember } from "./entities/creature";
 import { DECOR_PARTS, PartBatch, PoppingBatch, RARE_FLOWERS, type Placement } from "./entities/parts";
@@ -21,6 +21,7 @@ import { Dock, ground, lanternSpots, Lanterns, Lighthouse, lighthouseSpot, Monum
 import { Grove, PineTree } from "./entities/pines";
 import { setLamps, ventsOf } from "./entities/lamps";
 import { uCloudShade, uKey } from "./engine/surface";
+import { ISLAND_FRAME } from "./ui/loading";
 import { useGame } from "./store";
 import { CameraRig } from "./systems/camera-rig";
 import { resolveCollisions, SpatialGrid, type Circle } from "./systems/colliders";
@@ -83,7 +84,7 @@ installSoftShadows();
 export interface StageControls {
   touch: boolean;
   fullscreen: boolean;
-  onFullscreen: (() => void) | null;
+  onFullscreen: () => void;
   sound: boolean;
   onSound: () => void;
   season: SeasonChoice;
@@ -140,12 +141,25 @@ export function IslandStage({ view, edit, locked = false, onInteract, children }
   const reducedMotion = useMedia("(prefers-reduced-motion: reduce)");
   const visible = useDocumentFlag("visibilitychange", () => document.visibilityState === "visible");
   const fullscreen = useDocumentFlag("fullscreenchange", () => !!document.fullscreenElement);
+  // iPhones have no fullscreen for web pages, so the island can also simply cover the page
+  const [cover, setCover] = useState(false);
+  useEffect(() => {
+    document.documentElement.classList.add("island-page"); // the bar over the 3D picture must not blur it
+    return () => document.documentElement.classList.remove("island-page");
+  }, []);
+  useEffect(() => {
+    if (!cover) return;
+    document.documentElement.classList.add("island-full"); // hides the header and navigation bar
+    window.scrollTo(0, 0);
+    return () => document.documentElement.classList.remove("island-full");
+  }, [cover]);
   const [quality, setQuality] = useState<QualityChoice>(() => TIERS.find((t) => t === localStorage.getItem(QUALITY_KEY)) ?? "auto");
   const [learned] = useState(recall);
   const [device] = useState(() => learned?.tier ?? detectQuality());
   const [autoTier, setAutoTier] = useState<Quality>(device);
   const tier = quality === "auto" ? autoTier : quality;
-  const q = QUALITY[tier];
+  const q = settingsFor(tier, touch);
+  const [ceiling] = useState(() => detectCeiling(touch));
   const [smoothEdges] = useState(tier !== "low"); // fixed once the canvas exists
 
   const mode = useGame((s) => s.mode);
@@ -256,6 +270,14 @@ export function IslandStage({ view, edit, locked = false, onInteract, children }
   // Sunbeams show when the sun is low and the air is damp
   const lowSun = Math.max(1 - Math.abs(hours - 7.4) / 1.8, 1 - Math.abs(hours - 17.2) / 1.9, 0);
   const beams = q.shafts && !night && !stormy ? 0.05 + lowSun * 0.3 : 0;
+  // Double tap (or double click) on the ground flies there
+  const lastTap = useRef({ t: 0, x: 0, z: 0 });
+  const tapLand = (e: ThreeEvent<MouseEvent>) => {
+    if (e.delta > 8 || mode !== "overview") return;
+    const { x, z } = e.point, was = lastTap.current, now = performance.now();
+    if (now - was.t < 350 && Math.hypot(x - was.x, z - was.z) < 3) useGame.getState().live.view = { kind: "fly", x, z };
+    lastTap.current = { t: now, x, z };
+  };
   const picked = edit && edit.selected !== null ? placed[edit.selected] : undefined;
   const pineColor = mix("#2f8f4e", look.leafTint, season === "winter" ? 0.4 : 0);
 
@@ -265,7 +287,7 @@ export function IslandStage({ view, edit, locked = false, onInteract, children }
   const me = cast[0] ?? { color: "#16a34a", stage: 1 };
 
   return (
-    <div ref={wrapper} className={cn("relative w-full overflow-hidden border bg-sky-200 dark:bg-slate-900", fullscreen ? "h-screen" : "rounded-3xl h-[calc(100dvh-13rem)] lg:h-[calc(100dvh-8rem)] min-h-[440px]")}>
+    <div ref={wrapper} data-no-pull className={cn("overflow-hidden bg-sky-200 dark:bg-slate-900 touch-none select-none", fullscreen ? "relative w-full h-screen" : cover ? cn(ISLAND_FRAME, "h-[100dvh]") : ISLAND_FRAME)} style={{ "--dock": fullscreen || cover ? "0.75rem" : "6rem" } as React.CSSProperties}>
       <Canvas
         shadows={q.cinematic ? "basic" : "percentage"}
         dpr={q.dpr}
@@ -277,22 +299,22 @@ export function IslandStage({ view, edit, locked = false, onInteract, children }
         aria-hidden="true"
       >
         <Ticker still={reducedMotion} />
-        <Governor tier={tier} auto={quality === "auto"} ceiling={touch ? "medium" : learned?.ceiling ?? "high"} onTier={(t) => (remember(tier, t), setAutoTier(t))} />
+        <Governor tier={tier} auto={quality === "auto"} ceiling={learned?.ceiling === "medium" ? "medium" : ceiling} onTier={(t) => (remember(tier, t), setAutoTier(t))} />
         <fog attach="fog" args={[mood.horizon, 45, 150]} />
         <SkyDome mood={mood} sun={moon} night={night} still={reducedMotion} />
         <Lighting mood={mood} sun={moon} studio={q.studio} shadowMapSize={q.shadowMap} signature={`${shadowKey}|${season}`} />
-        <group onClick={edit ? tapGround : undefined}>
+        <group onClick={edit ? tapGround : locked ? undefined : tapLand}>
           <Terrain radius={radius} look={look} spots={paths} />
         </group>
         <Sea radius={radius} mood={mood} sun={moon} />
         <Vegetation radius={radius} avoid={bare} paths={paths} season={season} look={look} grassCount={season === "winter" ? Math.round(q.grass * 0.3) : q.grass} flowerCount={Math.round(q.flowers * look.flowers)} detail={q.detail} />
         {q.cloudSteps ? <VolumeClouds weather={weather} mood={mood} sun={moon} steps={q.cloudSteps} reducedMotion={reducedMotion} /> : <Clouds weather={weather} reducedMotion={reducedMotion} />}
         {q.studio && <Studio mood={mood} strength={night ? 0.4 : season === "winter" ? 0.3 : 0.42} />}
-        {beams > 0.02 && <SunShafts mood={mood} sun={moon} amount={beams} radius={radius} count={q.shafts} />}
+        {beams > 0.02 && <SunShafts mood={mood} sun={moon} amount={beams} radius={radius} count={touch ? Math.ceil(q.shafts / 2) : q.shafts} />}
         {glow > 0 && <Halos />}
         {q.cinematic && <Mirror />}
         {!reducedMotion && <Air vents={vents} light={vapourLight} detail={q.detail} />}
-        {mist > 0 && <Mist radius={radius} amount={mist} light={vapourLight} count={q.mist} />}
+        {mist > 0 && <Mist radius={radius} amount={mist} light={vapourLight} count={touch ? Math.ceil(q.mist / 2) : q.mist} />}
         <Weathering season={season} heavy={stormy && season === "winter"} raining={raining} night={night} detail={q.detail} reducedMotion={reducedMotion} />
         {night && season !== "winter" && <Fireflies radius={radius} reducedMotion={reducedMotion} />}
         {!night && !stormy && !reducedMotion && season !== "winter" && <Butterflies spots={paths} radius={radius} count={season === "autumn" ? 3 : 6} />}
@@ -341,14 +363,14 @@ export function IslandStage({ view, edit, locked = false, onInteract, children }
         {crew.map((c, i) => <Companion key={c.id} who={c} index={i} radius={radius} grid={obstacleGrid} night={night} speech={speech && speech.n % crew.length === i ? speech.text : null} reducedMotion={reducedMotion} />)}
         {mode === "explore" && <Player color={me.color} stage={me.stage} radius={radius} grid={obstacleGrid} interactables={interactables} reducedMotion={reducedMotion} onInteract={onInteract} />}
         <SplashPool reducedMotion={reducedMotion} />
-        {q.film && <Film key={tier} mood={mood} season={season} night={night || sky.phase === "dusk"} soft={mode === "overview"} depth={q.film.focus === "lens"} samples={q.film.samples} scale={q.film.scale * (tier === "medium" && window.devicePixelRatio > 1.2 ? 0.85 : 1)} />}
+        {q.film && <Film key={tier} mood={mood} season={season} night={night || sky.phase === "dusk"} soft={mode === "overview"} depth={q.film.focus === "lens"} samples={q.film.samples} scale={q.film.scale} onUnsupported={() => { remember("high", "low"); setQuality("auto"); setAutoTier("low"); }} />}
         <CameraRig radius={radius} focus={mode === "overview" && activeIndex >= 0 ? positions[activeIndex] : null} reducedMotion={reducedMotion} />
       </Canvas>
 
       {children({
         touch,
-        fullscreen,
-        onFullscreen: document.fullscreenEnabled ? () => void (document.fullscreenElement ? document.exitFullscreen() : wrapper.current?.requestFullscreen()) : null,
+        fullscreen: fullscreen || cover,
+        onFullscreen: document.fullscreenEnabled ? () => void (document.fullscreenElement ? document.exitFullscreen() : wrapper.current?.requestFullscreen()) : () => setCover((c) => !c),
         sound,
         onSound: toggleSound,
         season: choice,

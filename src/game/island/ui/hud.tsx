@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { ArrowUpRight, Check, Clapperboard, Coffee, Droplet, Hammer, HelpCircle, Lock, Paintbrush, ShieldCheck, Sparkles, TreePine, Undo2, X } from "lucide-react";
+import { ArrowUpRight, Check, ChevronDown, Clapperboard, Coffee, Droplet, Hammer, HelpCircle, Lock, Paintbrush, ShieldCheck, Sparkles, TreePine, Undo2, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { DECORATIONS } from "@/lib/island";
 import { QUEST_LINK, questText, visitorName, type QuestKind } from "@/lib/island-quest";
@@ -13,7 +13,7 @@ import { statusOf, type HabitListItem, type LogStatus } from "@/hooks/use-habit-
 import type { StageControls } from "../island-stage";
 import { useGame } from "../store";
 import { BuildProgress, type BuildInfo } from "./build-progress";
-import { ControlBar, glass, iconBtn } from "./controls";
+import { ControlBar, glass, ZoomPad } from "./controls";
 import { Joystick } from "./joystick";
 
 export interface HudProps extends StageControls {
@@ -38,6 +38,7 @@ export interface HudProps extends StageControls {
 
 /** Plain DOM over the canvas: crisp text, real buttons, readable by screen readers. */
 export function Hud(p: HudProps) {
+  const [more, setMore] = useState(false);
   const [panel, setPanel] = useState<"help" | "builds" | null>(null);
   const toggle = (p: "help" | "builds") => setPanel((x) => (x === p ? null : p));
   const mode = useGame((s) => s.mode);
@@ -46,32 +47,34 @@ export function Hud(p: HudProps) {
   const left = p.total - p.watered;
 
   return (
-    <div className="pointer-events-none absolute inset-0 p-3 sm:p-4 flex flex-col">
+    <div className="pointer-events-none absolute inset-0 p-3 sm:p-4 flex flex-col pb-[calc(var(--dock)+env(safe-area-inset-bottom))] lg:pb-4">
       <div className="flex items-start justify-between gap-2">
-        <div className={cn("pointer-events-auto shrink-0 w-[11rem] sm:w-auto sm:max-w-xs rounded-2xl px-3.5 py-2.5", glass)}>
-          <h1 className="text-sm font-bold flex items-center gap-1.5">
-            Habit Island <span className="text-[10px] whitespace-nowrap font-medium px-1.5 py-0.5 rounded-full bg-primary/15 text-primary">Lv {p.level}</span>
-          </h1>
-          <p className="text-xs text-muted-foreground mt-0.5">{p.onVacation ? "On vacation" : `${p.watered}/${p.total} watered`} · {p.weather}</p>
-          {(p.pines > 0 || p.growing) && <p className="text-xs text-muted-foreground flex items-center gap-1"><TreePine className="w-3 h-3" /> {p.pines} {p.pines === 1 ? "pine" : "pines"} from focus{p.growing && ", one growing"}</p>}
+        <div className={cn("pointer-events-auto min-w-0 max-w-[13rem] sm:max-w-xs rounded-2xl px-3 py-2 sm:px-3.5 sm:py-2.5", glass)}>
+          <button type="button" onClick={() => setMore((m) => !m)} aria-expanded={more} aria-label="Island details" className="w-full text-left sm:pointer-events-none">
+            <span role="heading" aria-level={1} className="text-sm font-bold flex items-center gap-1.5">
+              Habit Island <span className="text-[10px] whitespace-nowrap font-medium px-1.5 py-0.5 rounded-full bg-primary/15 text-primary">Lv {p.level}</span>
+              <ChevronDown className={cn("w-4 h-4 text-muted-foreground transition-transform sm:hidden", more && "rotate-180")} />
+            </span>
+            <span className="block text-xs text-muted-foreground mt-0.5">{p.onVacation ? "On vacation" : `${p.watered}/${p.total} watered`}<span className={cn(!more && "hidden sm:inline")}> · {p.weather}</span></span>
+            {(p.pines > 0 || p.growing) && <span className={cn("text-xs text-muted-foreground items-center gap-1 sm:flex", more ? "flex" : "hidden")}><TreePine className="w-3 h-3" /> {p.pines} {p.pines === 1 ? "pine" : "pines"} from focus{p.growing && ", one growing"}</span>}
+          </button>
           {p.thirsty > 0 && (
-            <button type="button" onClick={p.onWaterAll} className="mt-2 text-xs font-semibold px-2.5 py-1.5 rounded-lg bg-sky-600 text-white flex items-center gap-1 hover:bg-sky-700">
+            <button type="button" onClick={p.onWaterAll} className="mt-1.5 sm:mt-2 h-9 sm:h-auto text-xs font-semibold px-2.5 py-1.5 rounded-lg bg-sky-600 text-white flex items-center gap-1 hover:bg-sky-700">
               <Droplet className="w-3.5 h-3.5" fill="currentColor" /> Water all {p.thirsty}
             </button>
           )}
-          {p.quest && <QuestLine quest={p.quest} />}
+          {p.quest && <div className={cn("sm:block", more ? "block" : "hidden")}><QuestLine quest={p.quest} /></div>}
         </div>
-        <ControlBar {...p}>
-          {!exploring && (
-            <>
-              {p.onDecorate && <button type="button" onClick={p.onDecorate} className={iconBtn} aria-label="Decorate" title="Decorate"><Paintbrush className="w-4 h-4" /></button>}
-              <button type="button" onClick={p.onTimeLapse} disabled={p.lapseLoading} className={cn(iconBtn, "disabled:opacity-60")} aria-label="Time-lapse" title="Watch your island grow"><Clapperboard className="w-4 h-4" /></button>
-            </>
-          )}
-          {p.builds.length > 0 && <button type="button" onClick={() => toggle("builds")} className={iconBtn} aria-label="Partner projects" title="Partner projects" aria-expanded={panel === "builds"}><Hammer className="w-4 h-4" /></button>}
-          <button type="button" onClick={() => toggle("help")} className={iconBtn} aria-label="How the island works" aria-expanded={panel === "help"}><HelpCircle className="w-4 h-4" /></button>
-        </ControlBar>
+        <ControlBar
+          {...p}
+          actions={[
+            ...(exploring ? [] : [...(p.onDecorate ? [{ label: "Decorate", icon: Paintbrush, run: p.onDecorate }] : []), { label: "Time-lapse", icon: Clapperboard, run: p.onTimeLapse, busy: p.lapseLoading }]),
+            ...(p.builds.length ? [{ label: "Partner projects", icon: Hammer, run: () => toggle("builds") }] : []),
+            { label: "How the island works", icon: HelpCircle, run: () => toggle("help") },
+          ]}
+        />
       </div>
+      {!panel && <ZoomPad className="self-end mt-2 sm:hidden" />}
 
       {panel === "builds" && (
         <div className={cn("pointer-events-auto mt-2 self-end w-full max-w-sm rounded-2xl p-4 space-y-3 overflow-y-auto", glass)}>
@@ -100,6 +103,7 @@ export function Hud(p: HudProps) {
           <p><b>Partner projects:</b> {p.builds.length ? "habits you both complete add pieces." : <><Link href="/partners" className="text-primary underline">add a partner</Link> to build something together.</>}</p>
           <p><b>Weather</b> shows this week&apos;s consistency. Day and night follow your clock.</p>
           <p><b>Walk mode:</b> {p.touch ? "use the joystick, then tap Water." : "WASD or arrow keys to move, E to water, drag to look around."}</p>
+          <p><b>Looking around:</b> {p.touch ? "one finger turns, two fingers zoom and move, a double tap flies there." : "drag to turn, scroll to zoom to a spot, right-drag to move, double click to fly there."}</p>
           <div className="pt-2 border-t">
             <p className="font-semibold mb-1">Landmarks unlock with your garden level</p>
             <div className="grid grid-cols-2 gap-1">

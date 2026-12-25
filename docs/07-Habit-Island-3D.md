@@ -77,13 +77,24 @@ characters or focus time, and visitors cannot water anything.
 
 World rules without any 3D code live in `src/lib/island.ts` and are unit-tested.
 
+## Phones
+
+The island runs edge to edge behind the navigation bar (`ISLAND_FRAME`). One menu
+button opens a sheet with every action, graphics and season. One finger turns, two
+fingers zoom towards that spot and move, a double tap flies there, and `ZoomPad` has
+buttons for the same. iPhones have no fullscreen for web pages, so the
+`island-full` class hides the header and bar instead. Anything with `data-no-pull`
+is ignored by pull-to-refresh.
+
 ## Graphics quality
 
 `engine/quality.ts` has three tiers (resolution, shadows, grass, small details, glow).
 Players choose one in the island settings, or leave it on Automatic: `Governor`
 measures the typical frame time every 3 seconds, steps down when it stays slow and
-up after a steady stretch, and remembers for 14 days if High was too heavy. Touch
-devices never go above Medium on Automatic.
+up after a steady stretch, and remembers for 14 days if High was too heavy. Phones
+start on Medium. Strong ones may climb to High, in a version sized for phones
+(`PHONE_HIGH`), and stay only if it is smooth. A device that can't draw the HDR
+picture falls back to Low.
 
 | | Low | Medium | High |
 |---|---|---|---|
@@ -133,7 +144,7 @@ Medium with 35 draw calls. It was 103 draw calls before models were merged.
 | Technique | Where | Why |
 |---|---|---|
 | Prop batching | `entities/parts.tsx` | All decorations share about 30 draw calls |
-| Adaptive resolution | `quality.ts`, `film.tsx` | The 3D picture starts at 85% on Medium (72% on dense phone screens) and shrinks before a tier is dropped; buttons stay sharp |
+| Adaptive resolution | `quality.ts`, `film.tsx` | The 3D picture starts at 85% on Medium and shrinks before a tier is dropped; buttons stay sharp |
 | Baked noise | `engine/textures.ts` | One lookup instead of computing noise per pixel |
 | Mip-level blur | `systems/film.tsx` | Bloom and focus read the picture's own small copies, not long blur chains |
 | 32-bit HDR picture | `systems/film.tsx` | Half the memory traffic of 64-bit |

@@ -27,28 +27,38 @@ export interface QualitySettings {
 }
 
 export const QUALITY: Record<Quality, QualitySettings> = {
-  low: { dpr: [1, 1.25], shadowMap: 512, grass: 500, flowers: 90, detail: 0.5, film: null, cloudSteps: 0, studio: false, mist: 0, shafts: 0, cinematic: false },
-  medium: { dpr: [1, 1.5], shadowMap: 1024, grass: 1100, flowers: 180, detail: 0.8, film: { focus: "tilt", samples: 0, scale: 0.85 }, cloudSteps: 7, studio: false, mist: 7, shafts: 6, cinematic: false },
+  low: { dpr: [1, 1.3], shadowMap: 512, grass: 500, flowers: 90, detail: 0.5, film: null, cloudSteps: 0, studio: false, mist: 0, shafts: 0, cinematic: false },
+  medium: { dpr: [1, 1.6], shadowMap: 1024, grass: 1100, flowers: 180, detail: 0.8, film: { focus: "tilt", samples: 0, scale: 0.85 }, cloudSteps: 7, studio: false, mist: 7, shafts: 6, cinematic: false },
   high: { dpr: [1, 1.75], shadowMap: 2048, grass: 2000, flowers: 280, detail: 1, film: { focus: "lens", samples: 4, scale: 1 }, cloudSteps: 20, studio: true, mist: 16, shafts: 10, cinematic: true },
 };
 
+/** High on a phone: every effect, sized for a small dense screen and a warm pocket. */
+export const PHONE_HIGH: QualitySettings = { ...QUALITY.high, dpr: [1, 2], shadowMap: 1024, grass: 1500, flowers: 240, film: { focus: "lens", samples: 2, scale: 0.8 }, cloudSteps: 12, mist: 6, shafts: 5 };
+export const settingsFor = (tier: Quality, touch: boolean) => (touch && tier === "high" ? PHONE_HIGH : QUALITY[tier]);
+
+/** How far "auto" may climb. Strong phones may try high; it only stays if it is truly smooth. */
+export function autoCeiling(d: { touch: boolean; memory?: number; cores?: number; apple?: boolean }): Quality {
+  if (!d.touch) return "high";
+  return d.apple || ((d.memory ?? 0) >= 8 && (d.cores ?? 0) >= 8) ? "high" : "medium";
+}
+
 export const QUALITY_KEY = "habitflow:island-quality";
 
-/** Starting tier: phones never start on high. */
+/** Starting tier. "Auto" steps down by itself when a device can't keep up. */
 export function startingQuality(device: { coarse: boolean; memory?: number; cores?: number }): Quality {
   const { coarse, memory = 8, cores = 8 } = device;
-  if (coarse) return memory >= 6 && cores >= 8 ? "medium" : "low";
+  // A phone draws far fewer pixels than a laptop, so all but the weakest start on medium
+  if (coarse) return memory <= 3 || cores <= 4 ? "low" : "medium";
   return memory <= 4 || cores <= 2 ? "low" : "medium"; // "high" has to be earned by measured speed
 }
 
 export function detectQuality(): Quality {
   const n = navigator as Navigator & { deviceMemory?: number };
-  // Browsers that don't report memory (iPhones) start on low and work their way up
   const coarse = window.matchMedia("(pointer: coarse)").matches;
-  return startingQuality({ coarse, memory: n.deviceMemory ?? (coarse ? 4 : 8), cores: n.hardwareConcurrency });
+  return startingQuality({ coarse, memory: n.deviceMemory ?? 8, cores: n.hardwareConcurrency });
 }
 
-const LEARNED_KEY = "habitflow:island-tier";
+const LEARNED_KEY = "habitflow:island-tier-2";
 const REMEMBER_MS = 14 * 86_400_000;
 
 /** What "auto" learned on this device: where to start, and which tier was too heavy. */
@@ -64,6 +74,12 @@ export function remember(from: Quality, to: Quality) {
   // Only "high was too heavy" is worth remembering as a limit; a slow spell on medium may just be a busy phone
   const ceiling = from === "high" && to === "medium" ? "medium" : recall()?.ceiling ?? "high";
   localStorage.setItem(LEARNED_KEY, JSON.stringify({ tier: to, ceiling, at: Date.now() }));
+}
+
+export function detectCeiling(touch: boolean): Quality {
+  const n = navigator as Navigator & { deviceMemory?: number };
+  // iPhones and iPads don't tell their memory
+  return autoCeiling({ touch, memory: n.deviceMemory, cores: n.hardwareConcurrency, apple: /iP(hone|ad|od)/.test(n.userAgent) || (n.platform === "MacIntel" && n.maxTouchPoints > 1) });
 }
 
 export const WINDOW_SEC = 3;

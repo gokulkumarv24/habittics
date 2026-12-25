@@ -28,7 +28,7 @@ export function Lighting({ mood, sun, shadowMapSize, signature, studio }: { mood
 
   return (
     <>
-      <hemisphereLight args={[mood.fill, mood.bounce, mood.fillPower * (studio ? 0.5 : 0.72)]} />
+      <hemisphereLight args={[mood.fill, mood.bounce, mood.fillPower * (studio ? 0.62 : 0.95)]} />
       <directionalLight
         key={shadowMapSize}
         // Never lower than this, or shadows would stretch across the whole island

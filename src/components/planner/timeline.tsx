@@ -185,7 +185,7 @@ export function Timeline(p: TimelineProps) {
 
   const nowTop = p.now - TOP;
   return (
-    <div ref={box} className="relative max-h-[640px] overflow-y-auto" data-testid="timeline">
+    <div ref={box} className="relative max-h-[640px] overflow-y-auto" data-testid="timeline" data-no-pull>
       <div className={cn("relative", drag && "select-none")} style={{ height: (END_H - START_H) * HOUR_PX }}>
         {Array.from({ length: END_H - START_H }, (_, i) => START_H + i).map((h) => (
           <div

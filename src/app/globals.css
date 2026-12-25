@@ -673,3 +673,18 @@ html[data-accent="lavender"] { --primary: 262 83% 58%; --ring: 262 83% 58%; }
 html.dark[data-accent="lavender"] { --primary: 263 85% 72%; --ring: 263 85% 72%; }
 html[data-accent="rose"] { --primary: 347 77% 50%; --ring: 347 77% 50%; }
 html.dark[data-accent="rose"] { --primary: 351 89% 66%; --ring: 351 89% 66%; }
+
+/* The island covering the whole page on phones without a fullscreen API */
+.island-full header,
+.island-full nav {
+  display: none;
+}
+.island-full {
+  overflow: hidden;
+}
+
+/* Blurring a moving 3D picture costs more than drawing it */
+.island-page nav * {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}

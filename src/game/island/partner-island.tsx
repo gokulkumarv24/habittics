@@ -11,7 +11,7 @@ import { weatherFor } from "@/components/dashboard/garden-weather";
 import { IslandLoading } from "./ui/loading";
 import { IslandStage, WEATHER_LABEL, type IslandView } from "./island-stage";
 import { BuildProgress } from "./ui/build-progress";
-import { ControlBar, glass } from "./ui/controls";
+import { ControlBar, glass, ZoomPad } from "./ui/controls";
 import { Joystick } from "./ui/joystick";
 import { useGame } from "./store";
 
@@ -60,7 +60,7 @@ export default function PartnerIsland({ id }: { id: string }) {
   return (
     <IslandStage view={view} onInteract={() => {}}>
       {(c) => (
-        <div className="pointer-events-none absolute inset-0 p-3 sm:p-4 flex flex-col">
+        <div className="pointer-events-none absolute inset-0 p-3 sm:p-4 flex flex-col pb-[calc(var(--dock)+env(safe-area-inset-bottom))] lg:pb-4">
           <div className="flex items-start justify-between gap-2">
             <div className={cn("pointer-events-auto min-w-0 max-w-[13.5rem] sm:max-w-xs rounded-2xl px-3.5 py-2.5", glass)}>
               <Link href="/partners" className="text-xs text-muted-foreground hover:text-foreground inline-flex items-center gap-1"><ArrowLeft className="w-3 h-3" /> Partners</Link>
@@ -70,6 +70,7 @@ export default function PartnerIsland({ id }: { id: string }) {
             </div>
             <ControlBar {...c} />
           </div>
+          <ZoomPad className="self-end mt-2 sm:hidden" />
           <div className={cn("mt-auto flex gap-3", exploring && c.touch ? "items-end justify-between" : "justify-center")}>
             {exploring && c.touch && <Joystick />}
             <button

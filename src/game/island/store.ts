@@ -39,6 +39,8 @@ interface GameState {
     player: { x: number; z: number; yaw: number };
     splashes: Splash[];
     interactRequested: boolean;
+    /** One camera request at a time, answered by the camera rig */
+    view: { kind: "in" | "out" | "reset" } | { kind: "fly"; x: number; z: number } | null;
     footprints: { x: number; z: number; yaw: number; side: 1 | -1; t0: number }[];
     cheeredAt: number; // creatures jump for a moment after this
   };
@@ -54,7 +56,7 @@ export const useGame = create<GameState>()((set) => ({
   setMode: (mode) => set({ mode }),
   select: (selectedId) => set({ selectedId }),
   setNearby: (nearbyId) => set((s) => (s.nearbyId === nearbyId ? s : { nearbyId })),
-  live: { move: { x: 0, z: 0 }, player: { x: 0, z: 2, yaw: 0 }, splashes: [], interactRequested: false, footprints: [], cheeredAt: -1e9 },
+  live: { move: { x: 0, z: 0 }, player: { x: 0, z: 2, yaw: 0 }, splashes: [], interactRequested: false, view: null, footprints: [], cheeredAt: -1e9 },
 }));
 
 /** Queue a water splash (rendered by the pooled particle system). */

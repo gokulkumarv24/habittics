@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { SEASONS } from "@/lib/season";
 import { mixHex, moodFor } from "@/lib/island-mood";
-import { govern, governorStart, MIN_SCALE, nextScale, startingQuality, typicalFps, type GovernorState } from "./quality";
+import { autoCeiling, settingsFor, govern, governorStart, MIN_SCALE, nextScale, startingQuality, typicalFps, type GovernorState } from "./quality";
 
 const run = (s: GovernorState, fps: number, windows: number) => {
   for (let i = 0; i < windows; i++) s = govern(s, fps);
@@ -9,10 +9,18 @@ const run = (s: GovernorState, fps: number, windows: number) => {
 };
 
 describe("quality governor", () => {
-  it("starts phones carefully", () => {
-    expect(startingQuality({ coarse: true, memory: 4, cores: 8 })).toBe("low");
+  it("starts on medium unless the device is clearly weak", () => {
+    expect(startingQuality({ coarse: true, memory: 4, cores: 8 })).toBe("medium");
+    expect(startingQuality({ coarse: true, memory: 2, cores: 8 })).toBe("low");
+    expect(startingQuality({ coarse: true, memory: 8, cores: 4 })).toBe("low");
     expect(startingQuality({ coarse: true, memory: 8, cores: 8 })).toBe("medium");
     expect(startingQuality({ coarse: false, memory: 8, cores: 12 })).toBe("medium");
+  });
+  it("lets only strong phones try high on their own", () => {
+    expect(autoCeiling({ touch: true, memory: 8, cores: 8 })).toBe("high");
+    expect(autoCeiling({ touch: true, memory: 4, cores: 8 })).toBe("medium");
+    expect(autoCeiling({ touch: true, apple: true })).toBe("high");
+    expect(settingsFor("high", true).shadowMap).toBeLessThan(settingsFor("high", false).shadowMap);
   });
   it("ignores a single hiccup, drops when it stays slow, and climbs back", () => {
     let s = run(governorStart("medium"), 38, 2);

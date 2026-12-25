@@ -1,8 +1,15 @@
 import { Skeleton } from "@/components/ui/skeleton";
 
+/**
+ * Size of the island on the page. On phones it runs edge to edge, from the header
+ * down to the navigation bar; on larger screens it is a card.
+ */
+export const ISLAND_FRAME =
+  "relative -mx-4 -mt-4 w-[calc(100%+2rem)] h-[calc(100dvh-3.5rem-env(safe-area-inset-top))] -mb-32 min-h-[440px] lg:m-0 lg:w-full lg:border lg:rounded-3xl lg:h-[calc(100dvh-8rem)]";
+
 /** Same footprint as the island, so nothing jumps when it appears. */
 export function IslandLoading() {
-  return <Skeleton className="w-full rounded-3xl h-[calc(100dvh-13rem)] lg:h-[calc(100dvh-8rem)] min-h-[440px]" />;
+  return <Skeleton className={`${ISLAND_FRAME} rounded-none`} />;
 }
 
 export function IslandError({ onRetry }: { onRetry: () => void }) {

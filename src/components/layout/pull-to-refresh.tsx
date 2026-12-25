@@ -19,7 +19,7 @@ export function PullToRefresh() {
 
   useEffect(() => {
     const onStart = (e: TouchEvent) => {
-      if (window.scrollY > 0 || refreshing || document.querySelector("[cmdk-dialog]")) return;
+      if (window.scrollY > 0 || refreshing || document.querySelector("[cmdk-dialog]") || (e.target as Element | null)?.closest?.("[data-no-pull]")) return;
       startY.current = e.touches[0].clientY;
       armed.current = false;
     };
