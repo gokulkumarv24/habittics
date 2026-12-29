@@ -56,7 +56,8 @@ function Planner() {
   const { setStatus } = useHabitActions();
 
   const invalidate = () => {
-    void utils.dayPlan.invalidate();
+    // A first load still on its way would be kept as it is, without what was just added: drop it and ask again
+    void utils.dayPlan.getByDate.cancel().then(() => utils.dayPlan.invalidate());
     void utils.task.invalidate();
   };
   const addItem = trpc.dayPlan.addItem.useMutation({ onSuccess: invalidate });
@@ -311,7 +312,7 @@ function Planner() {
         </button>
       )}
 
-      {isToday && (items.some((i) => i.startTime) || habitBlocks.length > 0) && <PushPrompt why="Get a reminder before each plan starts, even with the app closed." />}
+      {isToday && (items.some((i) => i.startTime) || habitBusy.length > 0) && <PushPrompt why="Get a reminder before each plan starts, even with the app closed." />}
       {isToday && <NowCard items={items} now={now} onDone={toggle} onMove={(m) => void moveWithUndo(m, [], m.length > 1 ? `Added 15 min, moved ${m.length - 1} after it` : "Added 15 min")} onFix={() => setFixing(true)} />}
 
       {/* Quick add */}
