@@ -71,8 +71,8 @@ database, so a free Neon database can sleep. Every saved change clears that memo
 
 | Kind | When | Rules in `src/lib/notify.ts` |
 |---|---|---|
-| Habit | Its reminder time, and some minutes before its planned time | Three or more at one time become one message |
-| Planner block | Some minutes before it starts | Repeating blocks too, even if the app was not opened |
+| Habit | Its reminder time; some minutes before its planned time, and at that minute | Three or more at one time become one message |
+| Planner block | Some minutes before it starts, and at the exact minute | Repeating blocks too, even if the app was not opened |
 | Focus timer, "In 1 hour" | At their own time | `scheduled_pushes` |
 | Morning, streak saver, come back, goals, review, island quest | Set times | At most 3 a day, best first |
 | Partner, milestones | When it happens | Partner messages respect quiet hours |

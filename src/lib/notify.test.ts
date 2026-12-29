@@ -8,7 +8,15 @@ const none = new Set<string>();
 const at = (f: DayFacts, time: string, sent = none) => dueNow(dueToday(f), m(time), sent).map((d) => ({ kind: d.kind, ...d.text(m(time)) }));
 
 describe("reminders before a planned time", () => {
-  const plan = facts({ blocks: [{ id: "b", title: "Study", startTime: "10:00", endTime: "11:00", completed: false }], prefs: { ...DEFAULT_PREFS, morning: false } });
+  const once = { ...DEFAULT_PREFS, atStart: false, morning: false };
+  const plan = facts({ blocks: [{ id: "b", title: "Study", startTime: "10:00", endTime: "11:00", completed: false }], prefs: once });
+  it("can also ring at the very minute it starts, whatever minute that is", () => {
+    const f = facts({ prefs: { ...once, atStart: true }, blocks: [{ id: "b", title: "Study", startTime: "17:07", endTime: "17:31", completed: false }], habits: [habit({ plannedTime: "18:43" })] });
+    const all = dueToday(f), sent = new Set<string>(), got: string[] = [];
+    for (let now = 0; now < 1200; now++) for (const d of dueNow(all, now, sent)) (sent.add(d.key), got.push(`${now} ${d.text(now).title}`));
+    expect(got).toEqual([`${m("16:57")} Study in 10 min (17:07)`, `${m("17:07")} Study now`, `${m("18:33")} Read in 10 min (18:43) 🌱`, `${m("18:43")} Read now 🌱`]);
+    expect(at(f, "17:09")).toEqual([expect.objectContaining({ title: "Study at 17:07" })]); // the timer ran late: one message, not two
+  });
   it("comes the chosen minutes before a planner block, and says how long is left", () => {
     expect(at(plan, "09:49")).toEqual([]);
     expect(at(plan, "09:50")[0]).toMatchObject({ kind: "planner", title: "Study in 10 min (10:00)", url: "/planner" });

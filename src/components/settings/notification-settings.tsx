@@ -88,6 +88,7 @@ export function NotificationSettings() {
                   {LEADS.map((l) => <option key={l} value={l}>{l === 0 ? "When it starts" : `${l} minutes before`}</option>)}
                 </select>
               </div>
+              {prefs.lead > 0 && <Switch id="n-atStart" on={prefs.atStart} onChange={(v) => set({ atStart: v })} label="And when it starts" hint="A second message at the exact minute" />}
             </div>
             <div>
               <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Helpful extras</p>

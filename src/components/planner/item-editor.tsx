@@ -1,10 +1,13 @@
 "use client";
 
+import Link from "next/link";
 import { useState } from "react";
-import { Lightbulb, Play, Repeat, Trash2 } from "lucide-react";
+import { BellRing, Lightbulb, Play, Repeat, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Sheet } from "@/components/ui/sheet";
+import { trpc } from "@/lib/trpc";
 import { cn } from "@/lib/utils";
+import { readPrefs } from "@/lib/notify";
 import { dayOfWeekOfKey } from "@/lib/dates";
 import { toHHmm, toMinutes } from "@/lib/plan-parse";
 import { sameTitle, type RealityItem } from "@/lib/plan-day";
@@ -62,6 +65,13 @@ export function ItemEditor({ item, day, rule, learned, onClose, onSave, onSaveRe
   const length = f.startTime && f.endTime ? toMinutes(f.endTime) - toMinutes(f.startTime) : 0;
   const invalid = !!f.startTime && !!f.endTime && f.endTime <= f.startTime;
   const field = "w-full h-10 px-3 rounded-xl border bg-background text-sm text-foreground";
+  const { data: settings } = trpc.user.getSettings.useQuery();
+  const rings = (time: string) => {
+    const p = readPrefs(settings?.notify);
+    if (settings?.pushNotify === false || !p.planner) return "No reminder.";
+    const before = toHHmm(Math.max(0, toMinutes(time) - p.lead));
+    return p.lead && p.atStart ? `Reminds you at ${before} and ${time}.` : `Reminds you at ${p.lead ? before : time}.`;
+  };
   const save = () => {
     const patch = { title: f.title.trim(), startTime: f.startTime || null, endTime: f.startTime ? f.endTime || null : null, priority: f.priority, color: f.color, future };
     if (days && ruleFor(days) !== rule) onSaveRepeat(patch, ruleFor(days));
@@ -88,6 +98,7 @@ export function ItemEditor({ item, day, rule, learned, onClose, onSave, onSaveRe
             <button type="button" onClick={() => setF({ ...f, startTime: "", endTime: "" })} className="flex-1 text-xs py-1.5 rounded-lg border hover:bg-muted">Anytime</button>
           </div>
         )}
+        {f.startTime && <p className="text-xs text-muted-foreground flex items-center gap-1.5"><BellRing className="w-3.5 h-3.5 shrink-0" /> {rings(f.startTime)} <Link href="/settings#notifications" className="text-primary hover:underline">Change</Link></p>}
         <div className="rounded-xl border p-3 space-y-2">
           <p className="text-xs font-semibold flex items-center gap-1.5"><Repeat className="w-3.5 h-3.5" /> Repeat every week on</p>
           <div className="flex gap-1.5">

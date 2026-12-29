@@ -21,16 +21,18 @@ export interface NotifyPrefs {
   partner: boolean;
   /** Minutes before a planned time */
   lead: number;
+  /** A second message at the very minute it starts */
+  atStart: boolean;
   eveningTime: string;
   /** Messages from other people wait in the bell during these hours */
   quietFrom: string;
   quietTo: string;
 }
-export type NotifyKind = Exclude<keyof NotifyPrefs, "lead" | "eveningTime" | "quietFrom" | "quietTo">;
+export type NotifyKind = Exclude<keyof NotifyPrefs, "lead" | "atStart" | "eveningTime" | "quietFrom" | "quietTo">;
 
 export const DEFAULT_PREFS: NotifyPrefs = {
   habits: true, planner: true, focus: true, morning: true, evening: true, comeback: true, goals: true, review: true, island: true, partner: true,
-  lead: 10, eveningTime: "20:30", quietFrom: "22:00", quietTo: "07:00",
+  lead: 10, atStart: true, eveningTime: "20:30", quietFrom: "22:00", quietTo: "07:00",
 };
 export const LEADS = [0, 5, 10, 15, 30, 60];
 export const MAX_EXTRAS = 3;
@@ -100,38 +102,44 @@ const when = (start: number, time: string, now: number) => (now < start ? `in ${
 
 export function dueToday(f: DayFacts): Due[] {
   const { prefs: p, todayKey, userId } = f, out: Due[] = [];
+  const twice = p.atStart && p.lead > 0; // once before, once at the start
   const open = f.habits.filter((h) => h.open && !h.quit);
 
   // ---- Reminders the user set ----
   if (p.habits) {
-    const at = new Map<number, { h: DayFacts["habits"][number]; start: number; time: string }[]>();
-    const add = (h: DayFacts["habits"][number], minute: number, start: number, time: string) => at.set(minute, [...(at.get(minute) ?? []), { h, start, time }]);
+    const at = new Map<number, { h: DayFacts["habits"][number]; start: number; time: string; last: number }[]>();
+    const add = (h: DayFacts["habits"][number], minute: number, start: number, time: string, last = Math.max(minute, start) + 45) => at.set(minute, [...(at.get(minute) ?? []), { h, start, time, last }]);
     for (const h of f.habits) {
       if (h.quit ? f.onVacation : !h.open) continue;
       const planned = h.quit || !h.plannedTime ? null : toMinutes(h.plannedTime), first = planned === null ? null : Math.max(0, planned - p.lead);
-      if (planned !== null) add(h, first!, planned, h.plannedTime!);
+      if (planned !== null) {
+        add(h, first!, planned, h.plannedTime!, twice ? planned - 1 : undefined);
+        if (twice) add(h, planned, planned, h.plannedTime!);
+      }
       if (!h.reminderTime) continue;
       const own = toMinutes(h.reminderTime);
       // Its own reminder time too, unless that says the same thing twice
-      if (first === null || Math.abs(own - first) > 30) add(h, own, own, h.reminderTime);
+      if (first === null || (Math.abs(own - first) > 30 && !(twice && Math.abs(own - planned!) <= 30))) add(h, own, own, h.reminderTime);
     }
     for (const [minute, list] of at) {
       const quits = list.filter((x) => x.h.quit), builds = list.filter((x) => !x.h.quit);
       for (const { h, time } of quits)
         out.push({ key: `habit:${h.id}:${todayKey}:${time}`, kind: "habits", at: minute, until: minute + 60, extra: false, text: () => ({ title: "Stay strong 💪", body: `Another day free of ${quote(h.title)}. You've got this.`, url: `/habits/${h.id}`, tag: `habit-${h.id}` }) });
       if (builds.length >= 3) {
-        const { start, time } = builds[0];
-        out.push({ key: `habits:${userId}:${todayKey}:${time}:${builds.length}`, kind: "habits", at: minute, until: Math.max(minute, start) + 45, extra: false, text: (now) => ({ title: `${builds.length} habits ${when(start, time, now)} 🌱`, body: listOf(builds.map((b) => b.h.title)), url: "/dashboard", tag: "habits", badgeCount: open.length }) });
+        const { start, time, last } = builds[0];
+        out.push({ key: `habits:${userId}:${todayKey}:${time}:${minute}:${builds.length}`, kind: "habits", at: minute, until: last, extra: false, text: (now) => ({ title: `${builds.length} habits ${when(start, time, now)} 🌱`, body: listOf(builds.map((b) => b.h.title)), url: "/dashboard", tag: "habits", badgeCount: open.length }) });
       } else
-        for (const { h, start, time } of builds)
-          out.push({ key: `habit:${h.id}:${todayKey}:${time}`, kind: "habits", at: minute, until: Math.max(minute, start) + 45, extra: false, text: (now) => ({ title: `${h.title} ${when(start, time, now)} 🌱`, body: h.amount ?? (h.streakDays > 1 ? `Day ${h.streakDays + 1} of your streak.` : "Time to water this habit."), url: "/dashboard", tag: `habit-${h.id}`, habitId: h.id, dateKey: todayKey, badgeCount: open.length }) });
+        for (const { h, start, time, last } of builds)
+          out.push({ key: `habit:${h.id}:${todayKey}:${time}:${minute}`, kind: "habits", at: minute, until: last, extra: false, text: (now) => ({ title: `${h.title} ${when(start, time, now)} 🌱`, body: h.amount ?? (h.streakDays > 1 ? `Day ${h.streakDays + 1} of your streak.` : "Time to water this habit."), url: "/dashboard", tag: `habit-${h.id}`, habitId: h.id, dateKey: todayKey, badgeCount: open.length }) });
     }
   }
   if (p.planner)
     for (const b of f.blocks) {
       if (!b.startTime || b.completed) continue;
       const start = toMinutes(b.startTime);
-      out.push({ key: `plan:${b.id}:${todayKey}:${b.startTime}`, kind: "planner", at: Math.max(0, start - p.lead), until: start + 15, extra: false, text: (now) => ({ title: `${b.title} ${when(start, b.startTime!, now)}`, body: b.endTime ? `Until ${b.endTime}. Tap to open your plan.` : "Tap to open your plan.", url: "/planner", tag: `plan-${b.id}` }) });
+      const ring = (minute: number, until: number) => out.push({ key: `plan:${b.id}:${todayKey}:${b.startTime}:${minute}`, kind: "planner", at: minute, until, extra: false, text: (now) => ({ title: `${b.title} ${when(start, b.startTime!, now)}`, body: b.endTime ? `Until ${b.endTime}. Tap to open your plan.` : "Tap to open your plan.", url: "/planner", tag: `plan-${b.id}` }) });
+      ring(Math.max(0, start - p.lead), twice ? Math.max(0, start - 1) : start + 15);
+      if (twice) ring(start, start + 15); // same tag, so it replaces the first one on the phone
     }
 
   // ---- Our own ideas, best first ----
