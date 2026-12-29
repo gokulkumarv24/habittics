@@ -1,4 +1,5 @@
 import * as webpush from "web-push";
+import { cleanEnv, vapidSubject } from "@/lib/env-clean";
 
 type DbClient = typeof import("@/server/db/client").db;
 
@@ -15,21 +16,22 @@ export interface PushPayload {
 
 let configured: boolean | null = null;
 
+export const pushPublicKey = () => cleanEnv(process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY).replace(/=+$/, "");
+
 export function isPushConfigured(): boolean {
   if (configured !== null) return configured;
-  const publicKey = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY;
-  const privateKey = process.env.VAPID_PRIVATE_KEY;
-  if (!publicKey || !privateKey) {
-    configured = false;
-    return false;
+  const publicKey = pushPublicKey();
+  const privateKey = cleanEnv(process.env.VAPID_PRIVATE_KEY).replace(/=+$/, "");
+  const subject = cleanEnv(process.env.VAPID_SUBJECT);
+  configured = false;
+  if (!publicKey || !privateKey) return false;
+  try {
+    webpush.setVapidDetails(vapidSubject(subject, cleanEnv(process.env.NEXT_PUBLIC_APP_URL)), publicKey, privateKey);
+    configured = true;
+  } catch (err) {
+    console.error("[push] the VAPID keys are not usable:", (err as Error).message.replace(/"[^"]*"/g, "…"));
   }
-  webpush.setVapidDetails(
-    process.env.VAPID_SUBJECT || "mailto:admin@habitflow.app",
-    publicKey,
-    privateKey
-  );
-  configured = true;
-  return true;
+  return configured;
 }
 
 /**

@@ -9,7 +9,7 @@ import {
   dateKeyToUtcDate,
   utcDateToKey,
 } from "@/lib/dates";
-import { isPushConfigured, sendPushToUser } from "@/server/services/push";
+import { isPushConfigured, pushPublicKey, sendPushToUser } from "@/server/services/push";
 import { makeScheduler } from "@/server/services/schedule";
 import { getHabitViews, userTodayKey } from "@/server/services/habit-view";
 import { getGardenStats } from "@/server/services/garden";
@@ -236,7 +236,7 @@ export const partnerRouter = createTRPCRouter({
 export const pushRouter = createTRPCRouter({
   config: protectedProcedure.query(() => ({
     enabled: isPushConfigured(),
-    publicKey: process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY ?? null,
+    publicKey: pushPublicKey() || null,
   })),
 
   subscribe: protectedProcedure

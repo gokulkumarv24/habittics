@@ -10,7 +10,7 @@ import { getExistingSubscription, isIosNotInstalled, pushSupported, subscribeToP
 type State = "loading" | "unsupported" | "ios-install" | "denied" | "off" | "on" | "server-off";
 
 export function PushSettings() {
-  const { data: config } = trpc.push.config.useQuery();
+  const { data: config, isError, refetch } = trpc.push.config.useQuery();
   const subscribe = trpc.push.subscribe.useMutation();
   const unsubscribe = trpc.push.unsubscribe.useMutation();
   const test = trpc.push.test.useMutation();
@@ -61,6 +61,16 @@ export function PushSettings() {
   };
 
   const box = "flex items-start gap-3 p-3 rounded-xl border";
+  if (isError && !config)
+    return (
+      <div className={`${box} bg-amber-50 dark:bg-amber-950/30 border-amber-200/60 dark:border-amber-800/40`} role="alert">
+        <BellOff className="w-4 h-4 text-amber-600 mt-0.5" />
+        <div className="flex-1">
+          <p className="text-xs">Couldn&apos;t check push notifications. Look at your connection and try again.</p>
+          <Button size="sm" variant="outline" className="rounded-lg mt-2" onClick={() => void refetch()}>Try again</Button>
+        </div>
+      </div>
+    );
   if (state === "loading") return <div className="h-16 rounded-xl shimmer" />;
 
   if (state === "server-off")

@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { db } from "@/server/db/client";
 import { addDaysToKey, dateKeyInTimezone, dateKeyToUtcDate, dayOfWeekOfKey } from "@/lib/dates";
 import { getHabitViews } from "@/server/services/habit-view";
+import { cleanEnv } from "@/lib/env-clean";
 import { isPushConfigured, sendPushToUser } from "@/server/services/push";
 
 /**
@@ -50,7 +51,7 @@ async function claim(key: string): Promise<boolean> {
 }
 
 export async function GET(req: Request) {
-  const secret = process.env.CRON_SECRET;
+  const secret = cleanEnv(process.env.CRON_SECRET);
   const url = new URL(req.url);
   const provided =
     req.headers.get("authorization")?.replace(/^Bearer\s+/i, "") ?? url.searchParams.get("key");
