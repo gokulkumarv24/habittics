@@ -86,6 +86,7 @@ model User {
   reviews       WeeklyReview[]
   focusSessions FocusSession[]
   pushSubscriptions PushSubscription[]
+  scheduledPushes   ScheduledPush[]
   partnershipsSent     Partnership[] @relation("PartnerInviter")
   partnershipsReceived Partnership[] @relation("PartnerInvitee")
   accounts      Account[]
@@ -304,6 +305,7 @@ model UserSettings {
   onboardedAt  DateTime? // set when the first-run welcome flow is finished or skipped
   vacationStart DateTime? @db.Date // vacation mode: scheduled days inside [start, until] are forgiven
   vacationUntil DateTime? @db.Date // (kept after the trip so past streaks stay correct)
+  notify        Json?     // which notifications, how early, quiet hours (see src/lib/notify.ts)
   islandLayout  Json?     // decorations placed on the 3D island (see src/lib/island-decor.ts)
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
@@ -432,6 +434,21 @@ model SentReminder {
   createdAt DateTime @default(now())
 
   @@map("sent_reminders")
+}
+
+/// A push with a time of its own: a focus timer that ends, or "Later" on a reminder.
+model ScheduledPush {
+  id        String   @id @default(cuid())
+  userId    String
+  key       String   @unique // one per thing, e.g. "focus:<userId>"
+  sendAt    DateTime
+  payload   Json
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([sendAt])
+  @@map("scheduled_pushes")
 }
 
 model Partnership {

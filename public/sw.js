@@ -1,5 +1,5 @@
 /* HabitFlow service worker — offline shell, Web Push, notification actions, update flow. */
-const VERSION = "v5";
+const VERSION = "v6";
 const STATIC_CACHE = `habitflow-static-${VERSION}`;
 const PAGE_CACHE = `habitflow-pages-${VERSION}`;
 const PRECACHE = [
@@ -112,7 +112,7 @@ self.addEventListener("push", (event) => {
   const actions = data.habitId
     ? [
         { action: "done", title: "✓ Mark done" },
-        { action: "snooze", title: "Later" },
+        { action: "snooze", title: "In 1 hour" },
       ]
     : [];
   const options = {
@@ -163,7 +163,18 @@ self.addEventListener("notificationclick", (event) => {
     );
     return;
   }
-  if (event.action === "snooze") return; // server won't resend today; the daily nudge still will
+  if (event.action === "snooze" && habitId && dateKey) {
+    // Comes back in an hour, unless the habit is done by then
+    event.waitUntil(
+      fetch("/api/quick-log", {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ habitId, dateKey, status: "later" }),
+      }).catch(() => {})
+    );
+    return;
+  }
 
   event.waitUntil(
     self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((clients) => {

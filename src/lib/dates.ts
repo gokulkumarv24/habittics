@@ -34,6 +34,16 @@ export function dateKeyInTimezone(timeZone: string, date: Date = new Date()): Da
   }
 }
 
+/** Minutes after midnight in an IANA timezone (falls back to UTC on bad tz). */
+export function localMinutes(timeZone: string, date: Date = new Date()): number {
+  try {
+    const [h, m] = new Intl.DateTimeFormat("en-GB", { timeZone, hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(date).split(":").map(Number);
+    return h * 60 + m;
+  } catch {
+    return date.getUTCHours() * 60 + date.getUTCMinutes();
+  }
+}
+
 /** UTC midnight of a calendar date — the canonical DB representation. */
 export function dateKeyToUtcDate(key: DateKey): Date {
   return new Date(`${key}T00:00:00.000Z`);

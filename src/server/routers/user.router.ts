@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { TRPCError } from "@trpc/server";
 import { createTRPCRouter, protectedProcedure } from "@/server/trpc";
+import { readPrefs } from "@/lib/notify";
 import { updateStreak } from "@/server/services/habit-log";
 import { preserveVacation, userTodayKey, vacationOf } from "@/server/services/habit-view";
 import { addDaysToKey, DATE_KEY_REGEX, dateKeyToUtcDate } from "@/lib/dates";
@@ -116,6 +117,8 @@ export const userRouter = createTRPCRouter({
         emailNotify: z.boolean().optional(),
         pushNotify: z.boolean().optional(),
         language: z.string().optional(),
+        /** Which notifications, how early, quiet hours; unknown values fall back to the defaults */
+        notify: z.record(z.string(), z.union([z.boolean(), z.number(), z.string().max(5)])).transform((v) => ({ ...readPrefs(v) })).optional(),
         /** Vacation mode: scheduled days inside [start, until] are forgiven. */
         vacationStart: dateKeySchema.nullable().optional(),
         vacationUntil: dateKeySchema.nullable().optional(),

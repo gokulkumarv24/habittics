@@ -10,7 +10,7 @@ import { useState, useEffect } from "react";
 import { useSession } from "next-auth/react";
 import { useTheme } from "next-themes";
 import { Download } from "lucide-react";
-import { PushSettings } from "@/components/settings/push-settings";
+import { NotificationSettings } from "@/components/settings/notification-settings";
 import { ImportData } from "@/components/settings/import-data";
 import { AccentPicker } from "@/components/settings/appearance";
 import { addDaysToKey, localDateKey, utcDateToKey } from "@/lib/dates";
@@ -50,9 +50,6 @@ export default function SettingsPage() {
     theme: "system",
     timezone: "UTC",
     weekStartDay: 1,
-    reminderTime: "08:00",
-    emailNotify: true,
-    pushNotify: true,
   });
   const [vacation, setVacation] = useState({ start: "", until: "" });
 
@@ -66,9 +63,6 @@ export default function SettingsPage() {
         theme: settings.theme,
         timezone: settings.timezone,
         weekStartDay: settings.weekStartDay,
-        reminderTime: settings.reminderTime,
-        emailNotify: settings.emailNotify,
-        pushNotify: settings.pushNotify,
       });
       setVacation({
         start: settings.vacationStart ? utcDateToKey(new Date(settings.vacationStart)) : "",
@@ -164,6 +158,8 @@ export default function SettingsPage() {
         </CardContent>
       </Card>
 
+      <NotificationSettings />
+
       {/* Preferences */}
       <Card>
         <CardHeader>
@@ -224,38 +220,6 @@ export default function SettingsPage() {
               <option value={1}>Monday</option>
             </select>
           </div>
-
-          <div className="space-y-2">
-            <Label>Daily Reminder Time</Label>
-            <Input
-              type="time"
-              value={settingsForm.reminderTime}
-              onChange={(e) => setSettingsForm({ ...settingsForm, reminderTime: e.target.value })}
-            />
-          </div>
-
-          <div className="flex items-center gap-4">
-            <label className="flex items-center gap-2 cursor-pointer">
-              <input
-                type="checkbox"
-                checked={settingsForm.emailNotify}
-                onChange={(e) => setSettingsForm({ ...settingsForm, emailNotify: e.target.checked })}
-                className="w-4 h-4 rounded border"
-              />
-              <span className="text-sm">Email Notifications</span>
-            </label>
-            <label className="flex items-center gap-2 cursor-pointer">
-              <input
-                type="checkbox"
-                checked={settingsForm.pushNotify}
-                onChange={(e) => setSettingsForm({ ...settingsForm, pushNotify: e.target.checked })}
-                className="w-4 h-4 rounded border"
-              />
-              <span className="text-sm">Push Notifications</span>
-            </label>
-          </div>
-
-          {settingsForm.pushNotify && <PushSettings />}
 
           <Button
             onClick={() => updateSettings.mutate(settingsForm)}

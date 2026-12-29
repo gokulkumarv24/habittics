@@ -12,7 +12,7 @@ import {
   milestoneReached,
   type Frequency,
 } from "@/lib/streak";
-import { sendPushToUser } from "@/server/services/push";
+import { pushSoon } from "@/server/services/push";
 import { vacationOf } from "@/server/services/habit-view";
 
 type DbClient = typeof import("@/server/db/client").db;
@@ -65,6 +65,8 @@ export async function setHabitLog(db: DbClient, userId: string, input: SetLogInp
     create: { habitId: habit.id, date, ...flags, value, note: input.note },
   });
 
+  if (flags.completed || flags.skipped) await db.scheduledPush.deleteMany({ where: { key: `later:${habit.id}` } }); // no need to ask again
+
   const previousStreak =
     (await db.habitStreak.findUnique({ where: { habitId: habit.id } }))?.currentStreak ?? 0;
 
@@ -86,7 +88,7 @@ export async function setHabitLog(db: DbClient, userId: string, input: SetLogInp
     await db.notification.create({
       data: { userId, type: "STREAK_MILESTONE", title, message },
     });
-    void sendPushToUser(db, userId, { title, body: message, url: `/habits/${habit.id}` });
+    pushSoon(db, userId, "habits", { title, body: message, url: `/habits/${habit.id}`, tag: "milestone" });
   }
 
   if (wasCompleted !== log.completed) {
@@ -242,6 +244,7 @@ async function applyLinkedGoalProgress(
           message: `"${goal.title}" reached its target of ${goal.targetValue}${goal.unit ? ` ${goal.unit}` : ""} — powered by your "${habit.title}" habit.`,
         },
       });
+      pushSoon(db, userId, "goals", { title: "Goal completed 🎉", body: `“${goal.title}” is done. Well earned.`, url: "/goals", tag: `goal-${goal.id}` });
     }
   }
 }

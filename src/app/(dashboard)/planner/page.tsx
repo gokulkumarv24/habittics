@@ -26,6 +26,7 @@ import { COLORS, ItemEditor } from "@/components/planner/item-editor";
 import { MorningPlan } from "@/components/planner/morning-plan";
 import { NowCard, useNowMinutes } from "@/components/planner/now-card";
 import { Timeline } from "@/components/planner/timeline";
+import { PushPrompt } from "@/components/settings/push-prompt";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 
@@ -310,6 +311,7 @@ function Planner() {
         </button>
       )}
 
+      {isToday && (items.some((i) => i.startTime) || habitBlocks.length > 0) && <PushPrompt why="Get a reminder before each plan starts, even with the app closed." />}
       {isToday && <NowCard items={items} now={now} onDone={toggle} onMove={(m) => void moveWithUndo(m, [], m.length > 1 ? `Added 15 min, moved ${m.length - 1} after it` : "Added 15 min")} onFix={() => setFixing(true)} />}
 
       {/* Quick add */}

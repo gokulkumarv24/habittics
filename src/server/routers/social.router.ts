@@ -9,7 +9,7 @@ import {
   dateKeyToUtcDate,
   utcDateToKey,
 } from "@/lib/dates";
-import { isPushConfigured, pushPublicKey, sendPushToUser } from "@/server/services/push";
+import { isPushConfigured, pushPublicKey, pushSoon, sendPushToUser } from "@/server/services/push";
 import { makeScheduler } from "@/server/services/schedule";
 import { getHabitViews, userTodayKey } from "@/server/services/habit-view";
 import { getGardenStats } from "@/server/services/garden";
@@ -192,7 +192,7 @@ export const partnerRouter = createTRPCRouter({
       const title = "New accountability partner";
       const message = `${me?.name ?? "Someone"} accepted your invite. You can now cheer each other on.`;
       await ctx.db.notification.create({ data: { userId: p.inviterId, type: "PARTNER", title, message } });
-      void sendPushToUser(ctx.db, p.inviterId, { title, body: message, url: "/partners" });
+      pushSoon(ctx.db, p.inviterId, "partner", { title, body: message, url: "/partners", tag: "partner" });
       return updated;
     }),
 
@@ -228,7 +228,7 @@ export const partnerRouter = createTRPCRouter({
       const title = `${me?.name?.split(" ")[0] ?? "Your partner"} is cheering you on 🌱`;
       const message = input.message?.trim() || "Time to water your garden today!";
       await ctx.db.notification.create({ data: { userId: otherId, type: "PARTNER", title, message } });
-      void sendPushToUser(ctx.db, otherId, { title, body: message, url: "/dashboard" });
+      pushSoon(ctx.db, otherId, "partner", { title, body: message, url: "/dashboard", tag: "nudge" });
       return { ok: true };
     }),
 });
@@ -268,8 +268,27 @@ export const pushRouter = createTRPCRouter({
       return { ok: true };
     }),
 
+  /** The focus timer runs on the device; this copy rings when the app is closed. Null: paused, stopped or already seen. */
+  focusEnds: protectedProcedure
+    .input(z.object({ endsAt: z.number().int().nullable(), mode: z.enum(["focus", "break"]).default("focus"), minutes: z.number().min(0).max(600).default(0), label: z.string().max(120).nullish() }))
+    .mutation(async ({ ctx, input }) => {
+      const userId = ctx.session.user.id!, key = `focus:${userId}`, now = Date.now();
+      if (!input.endsAt || input.endsAt < now || input.endsAt > now + 12 * 3_600_000) {
+        await ctx.db.scheduledPush.deleteMany({ where: { key } });
+        return { ok: true };
+      }
+      const payload =
+        input.mode === "focus"
+          ? { title: "Focus session complete 🌱", body: `${Math.round(input.minutes)} minutes${input.label ? ` on ${input.label}` : ""}. Open the app to save them.`, url: "/focus", tag: "focus" }
+          : { title: "Break's over", body: "Ready for another round?", url: "/focus", tag: "focus" };
+      // A little later than the timer itself, so an open app gets there first and cancels this
+      const data = { sendAt: new Date(input.endsAt + 15_000), payload };
+      await ctx.db.scheduledPush.upsert({ where: { key }, update: data, create: { ...data, key, userId } });
+      return { ok: true };
+    }),
+
   test: protectedProcedure.mutation(async ({ ctx }) => {
-    const sent = await sendPushToUser(ctx.db, ctx.session.user.id!, {
+    const { sent } = await sendPushToUser(ctx.db, ctx.session.user.id!, {
       title: "Push is working 🌱",
       body: "Reminders will reach you even when HabitFlow is closed.",
       url: "/dashboard",

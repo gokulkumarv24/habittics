@@ -25,6 +25,7 @@ import { Plant } from "@/components/garden/plant";
 import { localDateKey } from "@/lib/dates";
 import { streakShort } from "@/lib/streak";
 import { statusOf } from "@/hooks/use-habit-actions";
+import { PushPrompt } from "@/components/settings/push-prompt";
 
 function Glance({
   href,
@@ -89,6 +90,7 @@ export default function DashboardPage() {
     <div className="space-y-6 relative">
       <div className="greenhouse-atmosphere" />
       <MilestoneBanner habits={habits ?? []} />
+      {!!habits?.length && <PushPrompt why="Never miss a habit: get a reminder at the right time." />}
 
       {/* Hero */}
       <section className="relative overflow-hidden rounded-3xl border bg-gradient-to-br from-emerald-500/10 via-card to-amber-300/10 p-5 lg:p-7">

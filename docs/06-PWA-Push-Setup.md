@@ -1,4 +1,4 @@
-# HabitFlow v3–v10 — Setup: database, push reminders, deployment
+# HabitFlow v3–v11 — Setup: database, push reminders, deployment
 
 Everything here is free for ~100 users.
 
@@ -20,7 +20,9 @@ open your project → **SQL Editor** → paste and **Run** each file once, in or
 6. [`prisma/manual/2026-12-25-v9-upgrade.sql`](../prisma/manual/2026-12-25-v9-upgrade.sql)
 7. [`prisma/manual/2026-12-25-v10-planner-upgrade.sql`](../prisma/manual/2026-12-25-v10-planner-upgrade.sql)
 
-(As of 2026-12-25 all seven have been applied to production.)
+8. [`prisma/manual/2026-12-29-v11-notifications-upgrade.sql`](../prisma/manual/2026-12-29-v11-notifications-upgrade.sql)
+
+(As of 2026-12-29 all eight have been applied to production.)
 
 **Or from a network that reaches Postgres on port 5432:**
 
@@ -50,13 +52,35 @@ Vercel's free plan runs cron only once a day, so use cron-job.org:
 
 1. Sign up at https://cron-job.org → **Create cronjob**.
 2. URL: `https://<your-domain>/api/cron/reminders`
-3. Schedule: **every 5 minutes**.
+3. Schedule: **every minute**.
 4. **Advanced → Headers**: `Authorization: Bearer <CRON_SECRET>`
 5. Save, then **Test run** — you should see `{"ok":true,...}`.
 
-The endpoint sends: each habit's reminder at its time, a daily nudge at the
-user's reminder time (if anything is left), and a Sunday 18:00 weekly-review
-prompt. Each is sent at most once per day (deduplicated in `sent_reminders`).
+| Answer | Meaning |
+|---|---|
+| `"idle":true` | Nothing is due; `next` says when it will be |
+| `"sent":2` | Two pushes went out |
+| `unauthorized` | The secret differs from the one on the host |
+| `VAPID keys not configured` | `problem` names the wrong key |
+
+**Why every minute costs nothing:** the time of the next reminder is remembered
+outside the database (`reminder-clock.ts`). Until then a call never touches the
+database, so a free Neon database can sleep. Every saved change clears that memory.
+
+### What is sent
+
+| Kind | When | Rules in `src/lib/notify.ts` |
+|---|---|---|
+| Habit | Its reminder time, and some minutes before its planned time | Three or more at one time become one message |
+| Planner block | Some minutes before it starts | Repeating blocks too, even if the app was not opened |
+| Focus timer, "In 1 hour" | At their own time | `scheduled_pushes` |
+| Morning, streak saver, come back, goals, review, island quest | Set times | At most 3 a day, best first |
+| Partner, milestones | When it happens | Partner messages respect quiet hours |
+
+Each is sent once (`sent_reminders`); if no device could be reached, the next run
+tries again. After two silent days the morning message stops, and only days 2, 5,
+14 and 30 bring a kind word. Limits: people are checked four at a time, which is
+fine for some hundreds with push on; beyond that, store the next time per person.
 
 ## 4. Deploy (Vercel Hobby, free)
 

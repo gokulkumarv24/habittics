@@ -7,7 +7,7 @@ import { pickQuest, pickReward, questProgress, type Quest, type QuestFacts, type
 import type { Frequency } from "@/lib/streak";
 import { getGardenStats } from "@/server/services/garden";
 import { getHabitViews, vacationOf } from "@/server/services/habit-view";
-import { sendPushToUser } from "@/server/services/push";
+import { pushSoon } from "@/server/services/push";
 
 type DbClient = typeof import("@/server/db/client").db;
 
@@ -156,7 +156,7 @@ export async function getSharedBuild(db: DbClient, p: { id: string; inviterId: s
       const title = `${buildName(build.kind)} finished`;
       const message = "You and your partner built it together. See it on your islands.";
       await db.notification.createMany({ data: members.map((userId) => ({ userId, type: "PARTNER" as const, title, message })) });
-      for (const userId of members) if (userId !== viewerId) void sendPushToUser(db, userId, { title, body: message, url: "/island" });
+      for (const userId of members) if (userId !== viewerId) pushSoon(db, userId, "partner", { title, body: message, url: "/island", tag: "build" });
     }
   }
   const me = members.indexOf(viewerId);

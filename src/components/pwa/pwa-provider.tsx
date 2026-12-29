@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Download, RefreshCw, Share, WifiOff, X, CloudUpload } from "lucide-react";
 import { toast } from "sonner";
 import { trpc } from "@/lib/trpc";
+import { usePushSync } from "@/hooks/use-push-device";
 import { onOutboxChange, pendingLogs, removeLog, isNetworkError } from "@/lib/offline-queue";
 import { Button } from "@/components/ui/button";
 
@@ -177,6 +178,8 @@ export function PwaProvider() {
       clearInterval(id);
     };
   }, [flush, utils]);
+
+  usePushSync();
 
   // ---- Timezone auto-detection (server reminders need the right local time) ----
   const { data: settings } = trpc.user.getSettings.useQuery();

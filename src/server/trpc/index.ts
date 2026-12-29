@@ -2,6 +2,7 @@ import { initTRPC, TRPCError } from "@trpc/server";
 import superjson from "superjson";
 import { type Session } from "next-auth";
 import { db } from "@/server/db/client";
+import { remindersChanged } from "@/server/services/reminder-clock";
 
 interface CreateContextOptions {
   session: Session | null;
@@ -32,4 +33,11 @@ const enforceUserIsAuthed = t.middleware(({ ctx, next }) => {
   });
 });
 
-export const protectedProcedure = t.procedure.use(enforceUserIsAuthed);
+/** Any saved change may add, move or finish a reminder, so the next due time is worked out again. */
+const refreshReminders = t.middleware(async ({ type, next }) => {
+  const result = await next();
+  if (type === "mutation" && result.ok) remindersChanged();
+  return result;
+});
+
+export const protectedProcedure = t.procedure.use(enforceUserIsAuthed).use(refreshReminders);

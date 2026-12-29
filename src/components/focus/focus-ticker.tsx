@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
 import Link from "next/link";
 import { Pause, Play, Timer } from "lucide-react";
@@ -52,6 +52,17 @@ export function FocusTicker() {
   const utils = trpc.useUtils();
   const complete = trpc.focus.complete.useMutation();
   const [, force] = useState(0);
+
+  // The server keeps a copy of the end time, so it can ring when the app is closed
+  const { mutate: focusEnds } = trpc.push.focusEnds.useMutation();
+  const told = useRef(false);
+  useEffect(() => {
+    const s = useFocusStore.getState(), running = s.status === "running" && !!s.endsAt && s.endsAt > Date.now() + 60_000;
+    if (!running && !told.current) return;
+    if (running && (typeof Notification === "undefined" || Notification.permission !== "granted")) return;
+    told.current = running;
+    focusEnds({ endsAt: running ? s.endsAt : null, mode: s.mode, minutes: s.durationSec / 60, label: s.label });
+  }, [state.status, state.endsAt, focusEnds]);
 
   useEffect(() => {
     if (state.status !== "running") return;

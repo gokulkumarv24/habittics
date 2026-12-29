@@ -6,6 +6,7 @@ import { trpc } from "@/lib/trpc";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { PushPrompt } from "@/components/settings/push-prompt";
 import { Clock, Lock, Link2, Sprout, ShieldCheck, Timer, MapPin } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { SPECIES } from "@/lib/garden";
@@ -317,7 +318,7 @@ export function HabitForm({
             className="h-11 rounded-xl"
           />
           <p className="text-[11px] text-muted-foreground">
-            {form.reminderTime ? `Push reminder at ${form.reminderTime}` : "No reminder"}
+            {form.reminderTime ? `Rings at ${form.reminderTime}` : "No reminder at a fixed time"}
           </p>
         </div>
         {form.kind !== "QUIT" && (
@@ -333,10 +334,12 @@ export function HabitForm({
               onChange={(e) => set({ scheduledTime: e.target.value })}
               className="h-11 rounded-xl"
             />
-            <p className="text-[11px] text-muted-foreground">Shows in the day planner</p>
+            <p className="text-[11px] text-muted-foreground">Shows in the day planner. You get a reminder shortly before.</p>
           </div>
         )}
       </div>
+
+      {(form.reminderTime || form.scheduledTime) && <PushPrompt always why="Notifications are off on this device, so this reminder can't reach you." />}
 
       {/* Character link */}
       <div className="space-y-2">
