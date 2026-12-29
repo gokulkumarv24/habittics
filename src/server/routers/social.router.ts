@@ -236,7 +236,7 @@ export const partnerRouter = createTRPCRouter({
 export const pushRouter = createTRPCRouter({
   config: protectedProcedure.query(() => ({
     enabled: isPushConfigured(),
-    publicKey: pushPublicKey() || null,
+    publicKey: pushPublicKey(),
   })),
 
   subscribe: protectedProcedure

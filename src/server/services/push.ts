@@ -1,5 +1,5 @@
 import * as webpush from "web-push";
-import { cleanEnv, vapidSubject } from "@/lib/env-clean";
+import { readVapid } from "@/server/services/vapid";
 
 type DbClient = typeof import("@/server/db/client").db;
 
@@ -14,25 +14,18 @@ export interface PushPayload {
   badgeCount?: number;
 }
 
-let configured: boolean | null = null;
-
-export const pushPublicKey = () => cleanEnv(process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY).replace(/=+$/, "");
-
-export function isPushConfigured(): boolean {
-  if (configured !== null) return configured;
-  const publicKey = pushPublicKey();
-  const privateKey = cleanEnv(process.env.VAPID_PRIVATE_KEY).replace(/=+$/, "");
-  const subject = cleanEnv(process.env.VAPID_SUBJECT);
-  configured = false;
-  if (!publicKey || !privateKey) return false;
-  try {
-    webpush.setVapidDetails(vapidSubject(subject, cleanEnv(process.env.NEXT_PUBLIC_APP_URL)), publicKey, privateKey);
-    configured = true;
-  } catch (err) {
-    console.error("[push] the VAPID keys are not usable:", (err as Error).message.replace(/"[^"]*"/g, "…"));
-  }
-  return configured;
+let vapid: ReturnType<typeof readVapid> | null = null;
+function setUp() {
+  if (vapid) return vapid;
+  vapid = readVapid(process.env);
+  if ("keys" in vapid) webpush.setVapidDetails(vapid.keys.subject, vapid.keys.publicKey, vapid.keys.privateKey);
+  else console.error("[push] off:", vapid.problem);
+  return vapid;
 }
+export const isPushConfigured = () => "keys" in setUp();
+/** Why push is off, in words; null when it is on. */
+export const pushProblem = () => { const v = setUp(); return "problem" in v ? v.problem : null; };
+export const pushPublicKey = () => { const v = setUp(); return "keys" in v ? v.keys.publicKey : null; };
 
 /**
  * Sends a push to every device the user subscribed. Subscriptions the push

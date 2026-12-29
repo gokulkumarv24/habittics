@@ -4,7 +4,7 @@ import { db } from "@/server/db/client";
 import { addDaysToKey, dateKeyInTimezone, dateKeyToUtcDate, dayOfWeekOfKey } from "@/lib/dates";
 import { getHabitViews } from "@/server/services/habit-view";
 import { cleanEnv } from "@/lib/env-clean";
-import { isPushConfigured, sendPushToUser } from "@/server/services/push";
+import { isPushConfigured, pushProblem, sendPushToUser } from "@/server/services/push";
 
 /**
  * Sends habit reminders as Web Push, so they arrive even when the app is closed.
@@ -64,7 +64,7 @@ export async function GET(req: Request) {
     return NextResponse.json({ error: "unauthorized" }, { status: 401 });
   }
   if (!isPushConfigured()) {
-    return NextResponse.json({ error: "VAPID keys not configured" }, { status: 503 });
+    return NextResponse.json({ error: "VAPID keys not configured", problem: pushProblem() }, { status: 503 });
   }
 
   const now = new Date();
